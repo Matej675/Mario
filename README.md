@@ -1,5 +1,7 @@
 # Tilt Rally
 
+**Play:** https://matej675.github.io/Mario/ (open it on the tablet, then scan the QR code with your phone)
+
 A racing game that runs on a tablet (or any big screen) and uses your **phone as the steering wheel**.
 Hold the phone sideways and tilt it like a wheel to steer. Hold the right thumb on GAS and the left thumb on BRAKE.
 
