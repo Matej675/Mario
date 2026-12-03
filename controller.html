@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#13202b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tilt Rally wheel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Russo+One&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE   a cockpit in your hands: big, obvious, thumb-sized
+IDEA    a rally steering wheel with two pedals under the thumbs
+PICTURE the wheel itself, turning with the phone
+COLOUR  dark cabin ink, rumble red brake, meadow green gas
+TYPE    Russo One for numbers, Barlow for words
+*/
+:root{--ink:#13202b;--ink2:#1d2f3e;--fg:#f4f6f3;--red:#d6402f;--green:#2f9a45;--mut:#9fb0bd}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--fg);font:600 16px/1.35 Barlow,system-ui,sans-serif;
+  overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:8px 14px;background:var(--ink2)}
+button:focus-visible,input:focus-visible{outline:3px solid #7fb2e8;outline-offset:2px}
+.num{font-family:"Russo One",Barlow,sans-serif;font-weight:400;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+/* join screen */
+#join{position:fixed;inset:0;overflow-y:auto;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+.card{width:min(440px,100%);text-align:center}
+h1{font-family:"Russo One",sans-serif;font-weight:400;font-size:clamp(32px,8vw,44px);line-height:1.05;margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 22px}
+#codeIn{width:100%;text-align:center;font-family:"Russo One",sans-serif;font-size:44px;letter-spacing:.3em;padding:10px 0 10px .3em;
+  border-radius:16px;border:2px solid #34495b;background:#0d1720;text-transform:uppercase}
+#go{width:100%;margin-top:14px;font-size:22px;min-height:64px;background:var(--red);color:#fff;border-radius:18px}
+#go:disabled{opacity:.5}
+.status{min-height:2.7em;margin-top:14px;color:var(--mut)}
+.status.bad{color:#ff8f80}
+.tips{margin:18px 0 0;padding:0;list-style:none;color:var(--mut);font-size:15px;text-align:left}
+.tips li{padding:6px 0;border-top:1px solid #243746}
+
+/* drive screen */
+#drive{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:10px;
+  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.pad{border-radius:26px;display:grid;place-items:center;font-family:"Russo One",sans-serif;font-size:clamp(22px,4.5vw,34px);
+  touch-action:none;transition:transform .06s,filter .06s;position:relative;overflow:hidden}
+.pad span{pointer-events:none}
+.pad small{display:block;font-family:Barlow,sans-serif;font-size:14px;opacity:.85;text-align:center}
+#brake{background:linear-gradient(#e4513f,#a92c1f);box-shadow:inset 0 -8px 0 rgba(0,0,0,.2)}
+#gas{background:linear-gradient(#3db357,#22783a);box-shadow:inset 0 -8px 0 rgba(0,0,0,.2)}
+.pad.on{transform:scale(.97);filter:brightness(1.25)}
+@media (prefers-reduced-motion:reduce){.pad{transition:none}}
+.mid{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;text-align:center;min-height:0}
+.info{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:15px;color:var(--mut)}
+.info b{color:var(--fg);font-family:"Russo One",sans-serif;font-weight:400;font-size:20px}
+#wheelBox{position:relative;min-height:0;display:grid;place-items:center;touch-action:none}
+#wheel{width:min(100%,46vh,300px);height:auto;aspect-ratio:1;will-change:transform}
+#hint{font-size:17px;min-height:1.4em}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.tools button{font-size:14px;padding:6px 12px}
+.tools button[aria-pressed=true]{background:#e9ece8;color:var(--ink)}
+#flat{position:absolute;inset:auto 0 0 0;font-size:13px;color:#ffd27a}
+#rotate{position:fixed;inset:auto 10px max(10px,env(safe-area-inset-bottom)) 10px;background:#f2c230;color:var(--ink);border-radius:14px;padding:10px 14px;font-size:15px;text-align:center;pointer-events:none}
+@media (orientation:portrait){
+  #drive{grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
+  .mid{grid-column:1 / -1;grid-row:1}
+  #brake{grid-row:2;grid-column:1}#gas{grid-row:2;grid-column:2}
+}
+@media (orientation:landscape){#rotate{display:none}}
+</style>
+</head>
+<body>
+
+<section id="join">
+  <div class="card">
+    <h1>Tilt Rally wheel</h1>
+    <p class="sub">Type the 4 letters shown on the tablet.</p>
+    <input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-label="Game code">
+    <button id="go" disabled>Connect</button>
+    <div class="status" id="status" role="status"></div>
+    <ul class="tips">
+      <li>Hold the phone sideways like a steering wheel and tilt it to steer.</li>
+      <li>Right thumb: gas. Left thumb: brake.</li>
+      <li>Turn off portrait lock if the screen doesn’t rotate.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="drive" hidden>
+  <div class="pad" id="brake"><span>BRAKE<small>left thumb</small></span></div>
+  <div class="mid">
+    <div class="info"><span>Pos <b id="iPos">–</b></span><span>Lap <b id="iLap">–</b></span><span><b id="iSpd">0</b> km/h</span></div>
+    <div id="wheelBox">
+      <svg id="wheel" viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle r="88" fill="none" stroke="#0b131a" stroke-width="22"/>
+        <circle r="88" fill="none" stroke="#3a4f61" stroke-width="16"/>
+        <path d="M-30 -86 A88 88 0 0 1 30 -86" fill="none" stroke="#d6402f" stroke-width="16"/>
+        <path d="M-80 4 L-28 14 L-20 40 L20 40 L28 14 L80 4" fill="none" stroke="#3a4f61" stroke-width="16" stroke-linejoin="round"/>
+        <path d="M0 40 L0 80" stroke="#3a4f61" stroke-width="16"/>
+        <circle r="30" cy="18" fill="#22323f"/>
+        <text y="26" text-anchor="middle" fill="#f4f6f3" font-family="Russo One,sans-serif" font-size="22">TR</text>
+      </svg>
+      <div id="flat" hidden>Hold the phone more upright</div>
+    </div>
+    <div id="hint">Connecting…</div>
+    <div class="tools">
+      <button id="recenter">Recenter</button>
+      <button id="sens">Steering: normal</button>
+      <button id="auto" aria-pressed="false">Auto-gas</button>
+      <button id="mode">Use touch</button>
+    </div>
+  </div>
+  <div class="pad" id="gas"><span>GAS<small>right thumb</small></span></div>
+</section>
+<div id="rotate" hidden>Turn the phone sideways and hold it like a steering wheel.</div>
+
+<script src="lib/peerjs.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const D = Math.PI / 180;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+
+// ------------------------------------------------ join screen
+const codeIn = $('#codeIn'), go = $('#go');
+const fromHash = location.hash.replace('#', '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+codeIn.value = fromHash;
+function syncBtn() { const v = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); if (v !== codeIn.value) codeIn.value = v; go.disabled = v.length !== 4; go.textContent = v.length === 4 ? 'Connect to ' + v : 'Connect'; }
+codeIn.addEventListener('input', syncBtn); syncBtn();
+codeIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !go.disabled) go.click(); });
+function status(t, bad) { const el = $('#status'); el.textContent = t; el.className = 'status' + (bad ? ' bad' : ''); }
+
+// ------------------------------------------------ steering from tilt
+let raw = null, neutral = null, flat = false, gotOri = false;
+let mode = 'tilt', touchSteer = 0, steer = 0;
+const SENS = [['gentle', 60], ['normal', 42], ['sharp', 28]]; let sensI = 1;
+function onOri(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * D, g = e.gamma * D;
+  // the "up" direction projected onto the screen plane; its angle is how far the phone is turned like a wheel
+  const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
+  flat = Math.hypot(ux, uy) < 0.25; gotOri = true;
+  if (flat) return;
+  raw = Math.atan2(ux, uy) / D;
+  if (neutral === null || Math.abs(wrap(raw - neutral)) > 75) neutral = Math.round(raw / 90) * 90;  // snap to how it's held
+}
+async function askMotion() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false;
+    }
+  } catch (e) { return false; }
+  addEventListener('deviceorientation', onOri);
+  return true;
+}
+function targetSteer() {
+  if (mode === 'touch') return touchSteer;
+  if (raw === null || flat) return steer * 0.9;
+  const rel = wrap(raw - neutral), max = SENS[sensI][1];
+  const a = Math.abs(rel) < 2 ? 0 : rel - Math.sign(rel) * 2;
+  return clamp(-a / (max - 2), -1, 1);
+}
+
+// ------------------------------------------------ pedals
+let gas = false, brake = false, autoGas = false;
+function pad(el, set) {
+  const ids = new Set();
+  const upd = () => { const on = ids.size > 0; set(on); el.classList.toggle('on', on); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (x) {} upd(); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, e => { ids.delete(e.pointerId); upd(); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+pad($('#gas'), v => { gas = v; });
+pad($('#brake'), v => { brake = v; });
+// touch steering: drag across the wheel
+const wb = $('#wheelBox'); let dragId = null, dragX = 0;
+wb.addEventListener('pointerdown', e => { if (mode !== 'touch') return; dragId = e.pointerId; dragX = e.clientX; try { wb.setPointerCapture(e.pointerId); } catch (x) {} });
+wb.addEventListener('pointermove', e => { if (e.pointerId !== dragId) return; touchSteer = clamp((e.clientX - dragX) / (wb.clientWidth * 0.35), -1, 1); });
+for (const ev of ['pointerup', 'pointercancel']) wb.addEventListener(ev, e => { if (e.pointerId === dragId) { dragId = null; touchSteer = 0; } });
+
+$('#recenter').onclick = () => { if (raw !== null) neutral = raw; vib(30); };
+$('#sens').onclick = () => { sensI = (sensI + 1) % SENS.length; $('#sens').textContent = 'Steering: ' + SENS[sensI][0]; };
+$('#auto').onclick = () => { autoGas = !autoGas; $('#auto').setAttribute('aria-pressed', autoGas); };
+$('#mode').onclick = () => { mode = mode === 'tilt' ? 'touch' : 'tilt'; $('#mode').textContent = mode === 'tilt' ? 'Use touch' : 'Use tilt'; touchSteer = 0; };
+function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+
+// ------------------------------------------------ connection
+let peer = null, conn = null, code = '', retry = null, opened = false;
+function peerOpts() {
+  const q = new URLSearchParams(location.search).get('peer');
+  if (!q) return { debug: 0 };
+  const [host, port] = q.split(':');
+  return { host, port: +port || 9000, path: '/', secure: location.protocol === 'https:' && host !== 'localhost', debug: 0 };
+}
+go.onclick = async () => {
+  code = codeIn.value.toUpperCase();
+  go.disabled = true; status('Connecting to ' + code + '…');
+  const motion = await askMotion();
+  if (!motion) { mode = 'touch'; $('#mode').textContent = 'Use tilt'; }
+  keepAwake();
+  if (typeof Peer !== 'function') { status('Could not load the connection library. Check the internet and reload.', true); go.disabled = false; return; }
+  if (!peer) {
+    peer = new Peer(peerOpts());
+    peer.on('open', connect);
+    peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 1500));
+    peer.on('error', e => {
+      if (e.type === 'peer-unavailable') {
+        if (!opened) { status('No game found with code ' + code + '. Check the tablet shows the same letters.', true); go.disabled = false; syncBtn(); }
+        else schedule();
+      } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) {
+        status('Can’t reach the pairing service. Check the internet connection.', true); go.disabled = false; syncBtn();
+      } else if (e.type === 'browser-incompatible') status('This browser can’t do WebRTC.', true);
+    });
+  } else if (peer.open) connect();
+};
+function schedule() { clearTimeout(retry); retry = setTimeout(connect, 1500); $('#hint').textContent = 'Reconnecting to the tablet…'; }
+function connect() {
+  if (!peer || !peer.open) return;
+  const c = peer.connect('tiltrally-' + code.toLowerCase(), { reliable: true, serialization: 'json' });
+  const timer = setTimeout(() => { if (!c.open) { try { c.close(); } catch (e) {} if (opened) schedule(); else { status('The tablet didn’t answer. Are both on the same Wi-Fi? Try again.', true); go.disabled = false; syncBtn(); } } }, 9000);
+  c.on('open', () => {
+    clearTimeout(timer); conn = c; opened = true;
+    try { history.replaceState(null, '', location.pathname + location.search + '#' + code); } catch (e) {}
+    $('#join').hidden = true; $('#drive').hidden = false; $('#hint').textContent = 'Connected!'; vib(60);
+  });
+  c.on('data', onHost);
+  c.on('close', () => { if (conn === c) { conn = null; schedule(); } });
+  c.on('error', () => {});
+}
+function onHost(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'st') {
+    $('#iPos').textContent = d.m === 'race' || d.m === 'finished' ? d.pos + '/' + d.n : '–';
+    $('#iLap').textContent = d.m === 'race' ? d.lap + '/' + d.laps : '–';
+    $('#iSpd').textContent = d.m === 'race' ? d.sp : 0;
+    $('#hint').textContent = d.hint || (d.off ? 'Off the road! Steer back' : '');
+  } else if (d.t === 'bz') vib(d.p);
+}
+
+// ------------------------------------------------ send loop + wheel animation
+const wheel = $('#wheel'); let lastSend = 0;
+function tick(now) {
+  steer += (targetSteer() - steer) * 0.5;
+  wheel.style.transform = 'rotate(' + (steer * 90).toFixed(1) + 'deg)';
+  $('#flat').hidden = !(mode === 'tilt' && flat);
+  $('#rotate').hidden = $('#drive').hidden || mode !== 'tilt' || !matchMedia('(orientation: portrait)').matches;
+  if (conn && conn.open && now - lastSend > 16) {
+    lastSend = now;
+    try { conn.send({ t: 'in', s: Math.round(steer * 1000) / 1000, g: (gas || (autoGas && !brake)) ? 1 : 0, b: brake ? 1 : 0 }); } catch (e) {}
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn) keepAwake(); });
+if (fromHash.length === 4) codeIn.blur();
+window.__ctl = () => ({ raw, neutral, flat, gotOri, mode, steer });   // handy for debugging
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#2f6fc0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tilt Rally</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Russo+One&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE   sunny arcade racer, loud and friendly
+IDEA    a trackside timing board on a mountain circuit
+PICTURE the live road itself, always running behind everything
+COLOUR  sky blue, meadow green, rumble-strip red and white
+TYPE    Russo One for numbers and titles, Barlow for words
+*/
+:root{--ink:#13202b;--red:#d6402f;--paper:#fbfbf8;--green:#2f8a3e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#2f6fc0;color:var(--ink);
+  font:600 16px/1.4 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+.num{font-family:"Russo One",Barlow,system-ui,sans-serif;font-weight:400;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:10px 20px;color:var(--ink);background:#e9ece8}
+button:focus-visible{outline:3px solid #2f6fc0;outline-offset:2px}
+.primary{background:var(--red);color:#fff;font-size:20px;padding:12px 28px}
+.ghost{background:transparent;box-shadow:inset 0 0 0 2px #cfd5d0}
+
+/* lobby + results cards */
+.panel{position:fixed;left:max(3vw,16px);top:50%;transform:translateY(-50%);width:min(560px,calc(100vw - 32px));
+  max-height:calc(100vh - 32px);overflow:auto;background:var(--paper);border-radius:22px;padding:clamp(20px,3vw,32px);
+  box-shadow:0 20px 60px rgba(10,30,50,.35)}
+.panel[hidden]{display:none}
+h1,h2{font-family:"Russo One",Barlow,sans-serif;font-weight:400;margin:0;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(38px,5vw,52px)}
+h1 span{display:inline-block;background:repeating-linear-gradient(90deg,var(--red) 0 22px,#fff 22px 44px);
+  height:10px;width:132px;border-radius:5px;vertical-align:middle;margin-left:12px}
+h2{font-size:clamp(30px,4vw,44px)}
+.sub{margin:6px 0 18px;font-size:18px;color:#45525c}
+.pair{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:20px;align-items:center}
+.qr{aspect-ratio:1;background:#fff;border-radius:14px;padding:6px;box-shadow:inset 0 0 0 2px #e3e6e2;display:grid;place-items:center;color:#8a949b;font-size:13px;text-align:center}
+.qr svg{width:100%;height:100%;display:block}
+.steps{margin:0 0 10px;padding-left:20px;font-size:15px;color:#33414b}
+.steps li{margin:2px 0}
+.steps b{font-weight:700;overflow-wrap:anywhere}
+.code{display:flex;gap:8px;margin:4px 0 8px}
+.code i{font-style:normal;font-family:"Russo One",sans-serif;font-size:clamp(32px,4.4vw,46px);width:1.25em;height:1.45em;
+  display:grid;place-items:center;background:var(--ink);color:#fff;border-radius:10px}
+.netmsg{font-size:15px;color:#45525c;min-height:1.4em}
+.netmsg.ok{color:var(--green)}
+.netmsg.bad{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#rList{margin:16px 0 0;padding:0;list-style:none;counter-reset:p}
+#rList li{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;padding:7px 10px;border-radius:10px;counter-increment:p}
+#rList li:nth-child(odd){background:#eef1ed}
+#rList li::before{content:counter(p);font-family:"Russo One",sans-serif}
+#rList li.me{background:var(--ink);color:#fff}
+#rList .t{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hint{font-size:15px;color:#45525c;margin:14px 0 0}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35),0 0 12px rgba(0,0,0,.25)}
+#hud[hidden]{display:none}
+.hb{position:absolute;top:max(14px,env(safe-area-inset-top))}
+.hl{left:max(20px,env(safe-area-inset-left))}.hr{right:max(20px,env(safe-area-inset-right));text-align:right}
+.hc{left:50%;transform:translateX(-50%);text-align:center}
+.lbl{font-size:15px;letter-spacing:.02em;opacity:.95}
+.big{font-size:clamp(40px,6vw,64px);line-height:1}
+.big small{font-size:.45em;opacity:.85}
+.mid{font-size:clamp(26px,3.4vw,36px);line-height:1.1}
+.net{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:14px;font-size:14px;opacity:.9}
+#wheelInd{position:absolute;left:50%;bottom:14px;width:180px;height:10px;margin-left:-90px;border-radius:5px;background:rgba(0,0,0,.25)}
+#wheelInd i{position:absolute;top:-3px;left:50%;width:6px;height:16px;margin-left:-3px;border-radius:3px;background:#fff}
+#count{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font-family:"Russo One",sans-serif;
+  font-size:min(32vw,260px);color:#fff;text-shadow:0 8px 0 rgba(0,0,0,.25)}
+#count.pop{animation:pop .6s ease-out}
+@keyframes pop{from{transform:scale(1.5);opacity:.2}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){#count.pop{animation:none}}
+#btnSnd{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:12px;min-height:44px;padding:8px 14px;
+  background:rgba(255,255,255,.85);font-size:14px;z-index:5}
+
+/* touch controls for solo play */
+#touch{position:fixed;inset:auto 0 0 0;height:42vh;display:flex;justify-content:space-between;align-items:flex-end;padding:0 18px 70px;pointer-events:none}
+#touch[hidden]{display:none}
+#touch .grp{display:flex;gap:14px;pointer-events:auto}
+#touch button{width:min(16vw,130px);height:min(16vw,130px);border-radius:50%;background:rgba(255,255,255,.28);
+  color:#fff;font-size:22px;box-shadow:inset 0 0 0 3px rgba(255,255,255,.6);touch-action:none}
+#touch button.on{background:rgba(255,255,255,.6);color:var(--ink)}
+@media (max-width:700px){.pair{grid-template-columns:minmax(0,120px) minmax(0,1fr);gap:14px}}
+@media (orientation:portrait){.panel{left:50%;top:auto;bottom:16px;transform:translateX(-50%)}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" hidden>
+  <div class="hb hl"><div class="lbl">Position</div><div class="big num" id="hPos">8<small>/8</small></div></div>
+  <div class="hb hc"><div class="lbl" id="hLap">Lap 1 / 3</div><div class="mid num" id="hTime">0:00.00</div><div class="lbl" id="hBest">&nbsp;</div></div>
+  <div class="hb hr"><div class="big num" id="hSpd">0</div><div class="lbl">km/h</div></div>
+  <div id="wheelInd"><i></i></div>
+  <div class="net" id="hNet"></div>
+</div>
+<div id="count"></div>
+
+<section id="lobby" class="panel" aria-labelledby="ttl">
+  <h1 id="ttl">Tilt Rally<span></span></h1>
+  <p class="sub">Three laps of a mountain circuit. Your phone is the steering wheel.</p>
+  <div class="pair">
+    <div class="qr" id="qr">Making pairing code…</div>
+    <div>
+      <ol class="steps">
+        <li>Put your phone on the same Wi-Fi as this tablet.</li>
+        <li>Scan the code with the camera, or open <b id="ctlUrl">controller.html</b> and type:</li>
+      </ol>
+      <div class="code" id="code"><i>·</i><i>·</i><i>·</i><i>·</i></div>
+      <div class="netmsg" id="netMsg">Connecting to the pairing service…</div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="primary" id="btnStart">Start race</button>
+    <button id="btnSolo">Play with touch on this tablet</button>
+    <button class="ghost" id="btnFs">Full screen</button>
+  </div>
+</section>
+
+<section id="results" class="panel" hidden aria-live="polite">
+  <h2 id="rTitle">You finished 1st</h2>
+  <p class="sub" id="rSub"></p>
+  <ol id="rList"></ol>
+  <p class="hint" id="rHint">Press GAS on your phone to race again.</p>
+  <div class="row"><button class="primary" id="btnAgain">Race again</button><button class="ghost" id="btnMenu">Back to pairing</button></div>
+</section>
+
+<div id="touch" hidden>
+  <div class="grp"><button id="tL" aria-label="Steer left">◀</button><button id="tR" aria-label="Steer right">▶</button></div>
+  <div class="grp"><button id="tB">Brake</button><button id="tG">Gas</button></div>
+</div>
+<button id="btnSnd">Sound: on</button>
+
+<script src="lib/qrcode.js"></script>
+<script src="lib/peerjs.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
