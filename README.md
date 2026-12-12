@@ -2,45 +2,61 @@
 
 **Play:** https://matej675.github.io/Mario/ (open it on the tablet, then scan the QR code with your phone)
 
-A racing game that runs on a tablet (or any big screen) and uses your **phone as the steering wheel**.
-Hold the phone sideways and tilt it like a wheel to steer. Hold the right thumb on GAS and the left thumb on BRAKE.
+A racing game for a tablet, with your **phone as the steering wheel**. Tilt the phone like a wheel to steer. Brake is on the left, gas on the right. Both pedals are analog: the higher up you press, the harder it pushes.
 
-- `index.html`: the game. Open it on the tablet.
-- `controller.html`: the steering wheel. Open it on the phone by scanning the QR code the tablet shows.
+Status: **Phase 1 (foundation)**. Pairing, the phone controller and the handling model on a test pad, with a placeholder car.
 
-The two devices talk directly to each other over WebRTC ([PeerJS](https://peerjs.com)).
-The free public PeerJS service is used only to introduce them, so you don't need your own server.
-Everything is plain static files with no build step.
+## How it works
 
-## Putting it online (GitHub Pages)
+- `index.html` is the game (tablet). `controller.html` is the wheel (phone).
+- The devices talk directly over WebRTC data channels ([PeerJS](https://peerjs.com)). The public PeerJS service only introduces them.
+- Input is sent 60 times a second as 8-byte packets on an unordered channel, so a late packet never holds up newer ones.
+- If no input arrives for 0.45 s, the game pauses and waits for the phone to come back.
 
-Phones only allow tilt sensors on **https** pages, so the files must be hosted. GitHub Pages is free:
+## Repository layout
 
-1. On a free GitHub plan, Pages only works for **public** repositories.
-   In the repo, go to **Settings → General → Danger Zone → Change visibility** and make it public.
-2. Go to **Settings → Pages**. Under *Build and deployment*, choose **Deploy from a branch**.
-   Pick the branch with these files and the `/ (root)` folder, then **Save**.
-3. After a minute the game is live at `https://matej675.github.io/Mario/`.
+The site is served by GitHub Pages straight from this branch's root (no Actions workflow). The source lives in `app/`. Building writes the finished site into the repo root.
 
-## Playing
+```
+app/                     source (Vite + TypeScript + three.js + Rapier)
+  index.html             tablet page
+  controller.html        phone page
+  public/                copied as-is (manifest, icons)
+  scripts/clean-assets.mjs   empties ONLY <repo>/assets/ before a build
+  src/config/            ← all the tweakable numbers
+    handling.ts          car physics: grip, suspension, engine, gears, assists, surfaces
+    controller.ts        tilt range, deadzone, smoothing, pedal response
+    audio.ts             volumes; add CC0 engine loops here to replace the synth
+  src/host/              tablet: physics/, render/, camera/, audio/, net/, track/, ui/, game/
+  src/controller/        phone: tilt filter, link, UI
+  src/shared/protocol.ts message format shared by both sides
+index.html, controller.html, assets/, icons/, manifest.webmanifest   ← build output (committed)
+```
 
-1. Open the game link on the tablet. Tap **Full screen** if you like.
-2. On the phone, scan the QR code with the camera, or open `…/controller.html` and type the 4-letter code.
-3. Tap **Connect**. On iPhone, allow *Motion & Orientation* access when asked.
-4. Turn the phone sideways and press **GAS** to start. Three laps against seven cars.
+## Building
 
-Phone buttons:
+```
+cd app
+npm install
+npm run build      # typecheck, clean assets/, build into the repo root
+```
 
-- **Recenter**: makes the way you're holding the phone right now count as "straight".
-- **Steering**: switches between gentle, normal and sharp.
-- **Auto-gas**: the car accelerates on its own (good for kids). Brake still works.
-- **Use touch**: steer by dragging across the wheel instead of tilting.
+Then commit the changes in `app/` together with the rebuilt files in the root, and push. Pages redeploys on its own.
 
-No phone? Choose **Play with touch on this tablet**, or use the arrow keys on a computer.
+Vite never empties the output folder (`emptyOutDir: false`). `clean-assets.mjs` checks that it is in this repo, that `assets/` is a real folder (not a link) inside the repo root, and then deletes only what is inside `assets/`.
 
-Both devices on the same Wi-Fi is the most reliable setup. Phone vibration works on Android, but iPhones don't allow it from web pages.
+For local development, run `npm run dev`. It serves on your LAN, but phones only allow tilt sensors on HTTPS pages, so test the phone side on the Pages URL. Add `?peer=host:port` to the tablet URL to use your own [PeerJS server](https://github.com/peers/peerjs-server).
 
-## Testing with your own pairing server
+## Tablet controls
 
-Add `?peer=host:port` to the tablet URL to use your own [PeerJS server](https://github.com/peers/peerjs-server)
-instead of the public one. The QR code passes the setting on to the phone.
+- First tap: goes fullscreen, locks to landscape and keeps the screen awake. Add it to the home screen for a full app experience.
+- **FPS** / **Telemetry** buttons (or the `F` / `T` keys) show the frame rate and per-wheel tire data.
+- Keyboard fallback: arrows or WASD, `C` switches camera, `R` resets the car, `P` or Esc pauses, `M` mutes.
+
+## Phone controls
+
+- **Recalibrate** sets how you're holding the phone right now as "straight".
+- **⚙** opens settings for max tilt angle (default ±45°), deadzone, response curve, smoothing and vibration.
+- **Pause**, **Reset car**, **Camera** (chase or hood).
+- Reverse: stop, then keep holding brake.
+- iPhone: tap **Tap to enable motion** when asked. Vibration only works on Android.

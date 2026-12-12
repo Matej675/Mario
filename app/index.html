@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1620">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>Tilt Rally</title>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading">Loading…</div>
+
+<section id="lobby" hidden>
+  <div class="card">
+    <h1>Tilt Rally</h1>
+    <p class="sub">Your phone is the steering wheel.</p>
+    <div class="pair">
+      <div id="qr" class="qr"></div>
+      <div class="pairText">
+        <ol>
+          <li>Scan the code with your phone's camera.</li>
+          <li>Or open <b id="ctlUrl">…/controller.html</b> and type:</li>
+        </ol>
+        <div id="code" class="code"><i>·</i><i>·</i><i>·</i><i>·</i></div>
+        <p id="pairMsg" class="pairMsg">Connecting to the pairing service…</p>
+      </div>
+    </div>
+    <div class="row">
+      <button id="btnKeyboard">Drive with keyboard</button>
+      <button id="btnFs" class="ghost">Full screen</button>
+    </div>
+    <p class="note">Phase 1 test pad: slalom, skidpad with curbs, gravel trap, speed bumps, walls.</p>
+  </div>
+</section>
+
+<section id="hud" hidden>
+  <div class="dash">
+    <div class="speed"><span id="spd">0</span><small>km/h</small></div>
+    <div class="gearBox"><span id="gear">1</span></div>
+    <div class="rpm"><div class="rpmBar"><div id="rpmFill"></div></div><span id="rpmTxt">0 rpm</span></div>
+  </div>
+  <div id="link" class="link"></div>
+  <div class="tools"><button id="btnFps" class="mini">FPS</button><button id="btnTel" class="mini">Telemetry</button></div>
+</section>
+
+<div id="tel" class="tel" hidden></div>
+<div id="fps" class="fps" hidden></div>
+<div id="toast" class="toast"></div>
+<section id="pause" hidden><div class="card small"><h2 id="pauseTitle">Paused</h2><p id="pauseDetail"></p></div></section>
+
+<script type="module" src="./src/host/main.ts"></script>
+</body>
+</html>

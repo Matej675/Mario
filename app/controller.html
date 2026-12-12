@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1620">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="./icons/icon-192.png">
+<title>Tilt Rally wheel</title>
+</head>
+<body>
+<section id="join">
+  <div class="joinCard">
+    <h1>Tilt Rally wheel</h1>
+    <p class="sub">Type the 4 letters shown on the tablet.</p>
+    <input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code">
+    <button id="go" class="big" disabled>Connect</button>
+    <button id="motionJoin" class="motion" hidden>Tap to enable motion</button>
+    <p id="joinMsg" class="msg" role="status"></p>
+    <p id="motionMsg" class="msg bad"></p>
+    <ul class="tips">
+      <li>Hold the phone sideways like a steering wheel. Turn it to steer.</li>
+      <li>Right thumb: gas. Left thumb: brake. Press higher up the pedal for more.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="drive" hidden>
+  <div class="pedal" id="brake"><div class="fill"></div><span class="lbl">BRAKE</span><span class="pct"></span></div>
+  <div class="mid">
+    <div class="top">
+      <span class="status"><i id="dot" data-s="idle"></i><span id="rtt">–</span></span>
+      <span class="readout"><b id="kmh">0</b> km/h · <b id="gear">1</b></span>
+    </div>
+    <div class="gauge">
+      <svg viewBox="-100 -96 200 160" aria-hidden="true">
+        <path d="M -80 0 A 80 80 0 0 1 80 0" class="arcBg"/>
+        <path id="arcFill" d="M -80 0 A 80 80 0 0 1 80 0" class="arcFill"/>
+        <g id="wheel">
+          <circle r="52" class="rim"/>
+          <path d="M -50 6 L -18 12 L -12 30 L 12 30 L 18 12 L 50 6 M 0 30 L 0 50" class="spoke"/>
+          <path d="M -14 -50 A 52 52 0 0 1 14 -50" class="mark"/>
+          <circle r="15" cy="10" class="hub"/>
+        </g>
+      </svg>
+      <div id="angle" class="angle">0°</div>
+      <div id="flat" class="flat" hidden>Hold the phone more upright</div>
+    </div>
+    <p id="hostMsg" class="hostMsg"></p>
+    <button id="motionDrive" class="motion" hidden>Tap to enable motion</button>
+    <div class="btns">
+      <button id="pauseBtn">Pause</button>
+      <button id="resetBtn">Reset car</button>
+      <button id="camBtn">Camera</button>
+      <button id="centerBtn">Recalibrate</button>
+      <button id="setBtn" aria-label="Settings">⚙</button>
+    </div>
+  </div>
+  <div class="pedal" id="gas"><div class="fill"></div><span class="lbl">GAS</span><span class="pct"></span></div>
+</section>
+
+<div id="reconnect" class="banner" hidden>Reconnecting to the tablet…</div>
+<div id="portrait" class="banner warn" hidden>Turn the phone sideways and hold it like a steering wheel.</div>
+
+<section id="sheet" hidden>
+  <div class="sheetCard">
+    <h2>Steering</h2>
+    <label>Full lock at <b id="setMaxV"></b><input id="setMax" type="range" min="20" max="90" step="1"></label>
+    <label>Centre deadzone <b id="setDzV"></b><input id="setDz" type="range" min="0" max="6" step="0.5"></label>
+    <label>Response curve <b id="setCurveV"></b><input id="setCurve" type="range" min="1" max="2" step="0.05"></label>
+    <div class="seg"><span>Smoothing</span><button data-smooth="low">Low</button><button data-smooth="medium">Medium</button><button data-smooth="high">High</button></div>
+    <label class="chk"><input id="setHap" type="checkbox"> Vibration (Android)</label>
+    <div class="sheetBtns"><button id="setReset" class="ghost">Defaults</button><button id="sheetClose">Done</button></div>
+  </div>
+</section>
+
+<script type="module" src="./src/controller/main.ts"></script>
+</body>
+</html>

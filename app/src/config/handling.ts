@@ -1,0 +1,129 @@
+// ============================================================================================
+//  HANDLING CONFIG: every value that shapes how the car drives lives here.
+//  Units: metres, kilograms, seconds, newtons, degrees (where noted), rpm.
+//  Car axes: +X = right, +Y = up, -Z = forward.
+//  Tip: change one thing at a time. Rebuild (npm run build in app/) and redeploy to try it.
+// ============================================================================================
+
+export const HANDLING = {
+  // ---------------------------------------------------------------- body
+  mass: 1300,                     // kg
+  /** Principal moments of inertia [roll(x), yaw(y), pitch(z)]. Bigger yaw = lazier rotation. */
+  inertia: [2250, 2500, 600] as [number, number, number],
+  /** Centre of mass height above the ground when resting. Higher = more body roll and weight transfer. */
+  comHeight: 0.5,
+  /** Distance from the centre of mass to the front / rear axle. front < rear = more weight on the front. */
+  frontAxle: 1.25,
+  rearAxle: 1.35,
+  halfTrackFront: 0.81,           // half the distance between the left and right wheels
+  halfTrackRear: 0.80,
+  wheelRadius: 0.34,
+
+  // ---------------------------------------------------------------- suspension (per wheel)
+  suspension: {
+    restLength: 0.30,             // spring length with no load
+    travel: 0.24,                 // max compression before the bump stop
+    springFront: 42000,           // N/m
+    springRear: 40000,
+    damperBump: 2800,             // N·s/m when compressing
+    damperRebound: 3800,          // N·s/m when extending
+    antiRollFront: 6500,          // N/m: resists the left and right side compressing differently
+    antiRollRear: 3500,
+    /** Where tire forces push the body: 0 = at the ground (lots of lean), 1 = at the CoM (no lean). */
+    forcePointHeight: 0.2,
+  },
+
+  // ---------------------------------------------------------------- tires
+  tires: {
+    /** Grip multiplier on top of the surface grip. ~1.0 = road tyre, 1.3+ = slick. */
+    gripFront: 1.18,
+    gripRear: 1.22,
+    /** Slip angle (deg) where lateral grip peaks. Smaller = sharper, more responsive. */
+    peakSlipFront: 7.5,
+    peakSlipRear: 7.0,
+    /** How much grip is left once fully sliding, as a fraction of peak (lower = snappier drift). */
+    slideGripFront: 0.82,
+    slideGripRear: 0.8,
+    /** How quickly grip falls away after the peak (higher = falls off sooner). */
+    falloffFront: 0.55,
+    falloffRear: 0.6,
+    /** Grip per kg drops as load rises (real tyres do this). 0 = off. */
+    loadSensitivity: 0.12,
+    /** When a wheel spins or locks, longitudinal force drops to this fraction of peak. */
+    longSlideGrip: 0.82,
+    /** Lateral grip left on a spinning/locked wheel (makes power-oversteer and lock-up understeer). */
+    lateralWhileSpinning: 0.38,
+    rollingResistance: 0.012,     // fraction of wheel load
+  },
+
+  // ---------------------------------------------------------------- steering
+  steering: {
+    maxAngleLowSpeed: 34,         // deg of front wheel angle at walking pace
+    maxAngleHighSpeed: 4.5,       // deg floor at very high speed
+    /** Speed (m/s) where the lock has dropped to half. Lower = calmer at speed. */
+    halfAngleSpeed: 13,
+    /** How fast the front wheels turn toward the requested angle (deg/s). */
+    rate: 260,
+    returnRate: 340,
+  },
+
+  // ---------------------------------------------------------------- driver assists (help with tilt steering)
+  assists: {
+    /** Automatic counter-steer when the rear slides. 0 = off, 1 = strong. */
+    countersteer: 0.55,
+    /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. */
+    stability: 0.5,
+    /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner. */
+    tractionControl: 0.7,
+    /** ABS: 0 = off (wheels can lock), 1 = never locks and keeps steering grip while braking in a turn. */
+    abs: 0.85,
+  },
+
+  // ---------------------------------------------------------------- engine & gearbox (rear-wheel drive)
+  engine: {
+    idleRpm: 900,
+    redlineRpm: 7600,
+    limiterRpm: 7900,
+    /** [rpm, Nm] points of the full-throttle torque curve. */
+    torqueCurve: [[800, 230], [2000, 320], [3500, 385], [5000, 420], [6200, 410], [7200, 370], [8000, 320]] as [number, number][],
+    engineBraking: 70,            // Nm of drag at redline with the throttle closed
+    revUpRate: 9000,              // rpm/s the engine can rise when unloaded (clutch slip, wheelspin)
+    revDownRate: 6000,
+  },
+  gearbox: {
+    ratios: [3.25, 2.25, 1.68, 1.32, 1.08, 0.88],
+    reverse: 3.1,
+    reverseMaxKmh: 28,
+    finalDrive: 3.7,
+    efficiency: 0.9,
+    shiftUpRpm: 7200,
+    shiftDownRpm: 3700,
+    /** When braking, change down earlier so the engine helps slow the car. */
+    shiftDownRpmBraking: 4600,
+    shiftTime: 0.16,              // s without drive during a shift
+    /** Engine speed held while launching in 1st (clutch slip), scaled by throttle. */
+    launchRpm: 3800,
+  },
+
+  // ---------------------------------------------------------------- brakes
+  brakes: {
+    maxForce: 15500,              // N total at the tyres with the pedal floored
+    frontBias: 0.7,
+  },
+
+  // ---------------------------------------------------------------- aero
+  aero: {
+    drag: 0.40,                   // 0.5·rho·Cd·A  (N per (m/s)²)
+    downforce: 0.55,              // 0.5·rho·Cl·A
+    downforceFrontShare: 0.45,
+  },
+};
+
+/** Surface grip and drag. The test pad and the track tag the ground with one of these. */
+export const SURFACES = {
+  asphalt: { grip: 1.0, rolling: 1.0, drag: 0, rumble: 0, name: 'Asphalt' },
+  curb:    { grip: 0.92, rolling: 1.2, drag: 0, rumble: 1, name: 'Curb' },
+  grass:   { grip: 0.58, rolling: 4.0, drag: 0.6, rumble: 0.35, name: 'Grass' },
+  gravel:  { grip: 0.5, rolling: 9.0, drag: 1.6, rumble: 0.6, name: 'Gravel' },
+} as const;
+export type SurfaceId = keyof typeof SURFACES;
