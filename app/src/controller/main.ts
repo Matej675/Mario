@@ -92,29 +92,37 @@ link.onMessage = m => {
 };
 function vibrate(p: number | number[]): void { if (settings.haptics) { try { navigator.vibrate?.(p); } catch { /* iOS has no vibration API */ } } }
 
-// ---------------------------------------------------------------- analog pedals: higher touch = more
-function pedal(el: HTMLElement, onChange: (v: number) => void): void {
-  const touches = new Map<number, number>();
-  const fill = el.querySelector<HTMLElement>('.fill')!, pct = el.querySelector<HTMLElement>('.pct')!;
-  const valueAt = (y: number) => {
-    const r = el.getBoundingClientRect();
-    const h = Math.min(1, Math.max(0, (r.bottom - y) / r.height));
-    return Math.min(1, CONTROLLER.pedalMin + (1 - CONTROLLER.pedalMin) * h / CONTROLLER.pedalFullAt);
-  };
-  const apply = () => {
-    const v = touches.size ? Math.max(...touches.values()) : 0;
-    fill.style.transform = `scaleY(${v})`;
-    pct.textContent = v ? Math.round(v * 100) + '%' : '';
-    el.classList.toggle('on', v > 0);
-    onChange(v);
-  };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ } touches.set(e.pointerId, valueAt(e.clientY)); apply(); });
-  el.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, valueAt(e.clientY)); apply(); } });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(ev, e => { if (touches.delete(e.pointerId)) apply(); });
+// ---------------------------------------------------------------- pedals: press anywhere, like a real pedal
+interface Pedal { el: HTMLElement; pointers: Set<number>; value: number; pressMs: number; onChange: (v: number) => void; }
+const pedals: Pedal[] = [];
+function pedal(el: HTMLElement, pressMs: number, onChange: (v: number) => void): void {
+  const p: Pedal = { el, pointers: new Set(), value: 0, pressMs, onChange };
+  pedals.push(p);
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (!p.pointers.size) vibrate(8);
+    p.pointers.add(e.pointerId); el.classList.add('on');
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(ev, e => {
+    if (p.pointers.delete(e.pointerId) && !p.pointers.size) el.classList.remove('on');
+  });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
-pedal($('gas'), v => { link.input.throttle = v; });
-pedal($('brake'), v => { link.input.brake = v; });
+let lastPedalT = performance.now();
+function updatePedals(now: number): void {
+  const dt = Math.min(100, now - lastPedalT); lastPedalT = now;
+  for (const p of pedals) {
+    const target = p.pointers.size ? 1 : 0;
+    const step = dt / (target > p.value ? p.pressMs : CONTROLLER.pedalReleaseMs);
+    const v = target > p.value ? Math.min(1, p.value + step) : Math.max(0, p.value - step);
+    if (v !== p.value) { p.value = v; p.el.style.setProperty('--p', v.toFixed(3)); }
+    p.onChange(p.value);
+  }
+}
+pedal($('gas'), CONTROLLER.gasPressMs, v => { link.input.throttle = v; });
+pedal($('brake'), CONTROLLER.brakePressMs, v => { link.input.brake = v; });
+// a pedal must not stay stuck down if the page loses focus mid-press
+addEventListener('blur', () => { for (const p of pedals) { p.pointers.clear(); p.el.classList.remove('on'); } });
 
 // ---------------------------------------------------------------- buttons
 $('pauseBtn').onclick = () => link.send({ t: 'pause' });
@@ -141,13 +149,14 @@ document.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach(b => b.onc
   settings.smoothing = b.dataset.smooth as Settings['smoothing'];
   tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings();
 });
-$('setReset').onclick = () => { settings = { ...defaults }; tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings(); };
+$('setReset').onclick = () => { settings = { ...defaults }; tilt.resetCenter(); tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings(); };
 renderSettings();
 
 // ---------------------------------------------------------------- steering indicator + input loop
 const wheel = $('wheel'), arc = $('arcFill') as unknown as SVGPathElement, angleTxt = $('angle');
 const ARC_LEN = 251.3; // half circle, r = 80
-function frame(): void {
+function frame(now: number): void {
+  updatePedals(now);
   const s = tilt.steer(settings.maxTilt, settings.deadzone, settings.curve);
   link.input.steer = s;
   wheel.style.transform = `rotate(${Math.max(-180, Math.min(180, tilt.angle)).toFixed(1)}deg)`;

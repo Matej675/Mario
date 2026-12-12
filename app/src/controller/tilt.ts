@@ -25,12 +25,22 @@ export class OneEuro {
   reset(): void { this.init = false; }
 }
 
+/** Screen rotation (deg) of the current landscape hold: 90 or -90, or null in portrait / unknown. */
+function landscapeAngle(): number | null {
+  const a = screen.orientation?.angle ?? (window as { orientation?: number }).orientation;
+  if (a == null) return null;
+  const w = wrap(a);
+  return Math.abs(Math.abs(w) - 90) < 1 ? w : null;
+}
+
 export class Tilt {
   /** Raw wheel angle of the phone (deg), null until the first sensor event. */
   raw: number | null = null;
-  /** Angle that counts as straight ahead. */
-  neutral: number | null = null;
-  /** Filtered angle relative to neutral (deg, positive = turned clockwise = steer right). */
+  /** The landscape hold that counts as straight (raw angle, deg). */
+  private base: number | null = null;
+  /** Player's recalibration, relative to the landscape hold. */
+  private offset = 0;
+  /** Filtered angle relative to straight (deg, positive = turned clockwise = steer right). */
   angle = 0;
   flat = false;
   events = 0;
@@ -40,7 +50,15 @@ export class Tilt {
 
   setSmoothing(minCutoff: number, beta: number): void { this.filter.minCutoff = minCutoff; this.filter.beta = beta; }
 
-  listen(): void { addEventListener('deviceorientation', e => this.onOrientation(e)); }
+  listen(): void {
+    addEventListener('deviceorientation', e => this.onOrientation(e));
+    // the player flipped the phone to the other landscape side: follow it, keep their recalibration
+    const follow = () => { const a = landscapeAngle(); if (a !== null && a !== this.base) { this.base = a; this.filter.reset(); } };
+    screen.orientation?.addEventListener?.('change', follow);
+    addEventListener('orientationchange', follow);
+  }
+
+  get neutral(): number | null { return this.base === null ? null : this.base + this.offset; }
 
   onOrientation(e: DeviceOrientationEvent): void {
     if (e.beta == null || e.gamma == null) return;
@@ -50,14 +68,18 @@ export class Tilt {
     this.flat = Math.hypot(ux, uy) < 0.3;      // lying flat: the wheel angle is meaningless
     if (this.flat) return;
     this.raw = Math.atan2(ux, uy) / D;
-    // first reading, or the phone was turned to a different hold: snap neutral to the nearest 90°
-    if (this.neutral === null || Math.abs(wrap(this.raw - this.neutral)) > 80) { this.neutral = Math.round(this.raw / 90) * 90; this.filter.reset(); }
-    // clockwise rotation (as the player sees it) makes the angle go down, so negate for "right = positive"
-    const rel = -wrap(this.raw - this.neutral);
+    // "Straight" is always the level landscape position (the screen's landscape rotation). It is never
+    // re-guessed while steering, so any angle, even past 90°, is just a big steering input.
+    if (this.base === null) this.base = landscapeAngle() ?? (this.raw >= 0 ? 90 : -90);
+    // clockwise rotation (as the player sees it) makes the raw angle go down, so negate for "right = positive"
+    const rel = -wrap(this.raw - (this.base + this.offset));
     this.angle = this.filter.filter(rel, performance.now() / 1000);
   }
 
-  recalibrate(): void { if (this.raw !== null) { this.neutral = this.raw; this.filter.reset(); this.angle = 0; } }
+  /** Make the current hold count as straight. */
+  recalibrate(): void { if (this.raw !== null && this.base !== null) { this.offset = wrap(this.raw - this.base); this.filter.reset(); this.angle = 0; } }
+  /** Back to the level landscape position. */
+  resetCenter(): void { this.offset = 0; this.filter.reset(); }
 
   /** Steering in -1..1 from the filtered angle. */
   steer(maxDeg: number, deadzone: number, curve: number): number {

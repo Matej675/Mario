@@ -183,6 +183,9 @@ export class Vehicle {
     }
 
     // ---------------------------------------------------------------- tyres
+    // assists blend from their low-speed to their high-speed strength (loose for drifting, calm on fast straights)
+    const hs = Math.min(1, Math.max(0, (this.speed - 12) / 23));
+    const tc = H.assists.tractionControl + (H.assists.tractionControlHighSpeed - H.assists.tractionControl) * hs;
     const nominal = H.mass * G / 4;
     const massShare = H.mass / 4;
     for (const w of this.wheels) {
@@ -225,7 +228,7 @@ export class Vehicle {
       const A = H.assists;
       let drive = w.driven ? this.driveTorque * 0.5 / H.wheelRadius : 0;
       let brakeF = this.brake * H.brakes.maxForce * (w.front ? H.brakes.frontBias : 1 - H.brakes.frontBias) * 0.5;
-      if (drive > 0 && A.tractionControl > 0) drive = Math.min(drive, fmax * 0.97 + (Math.max(0.3 * fmax, spare * 0.95) - fmax * 0.97) * A.tractionControl);
+      if (drive > 0 && tc > 0) drive = Math.min(drive, fmax * 0.97 + (Math.max(0.3 * fmax, spare * 0.95) - fmax * 0.97) * tc);
       if (A.abs > 0) brakeF = Math.min(brakeF, fmax * 0.97 + (Math.max(0.2 * fmax, spare * 0.97) - fmax * 0.97) * A.abs);
       const resist = brakeF + T.rollingResistance * surf.rolling * fz + surf.drag * 0.1 * fz * Math.min(1, Math.abs(vx) / 15);
       let fx: number;
@@ -275,12 +278,13 @@ export class Vehicle {
 
     // ---------------------------------------------------------------- stability assist (gently resists spins)
     const grounded = this.wheels.filter(w => w.contact).length >= 3;
-    if (grounded && this.forwardSpeed > 5 && H.assists.stability > 0) {
+    const stab = H.assists.stability + (H.assists.stabilityHighSpeed - H.assists.stability) * hs;
+    if (grounded && this.forwardSpeed > 5 && stab > 0) {
       const yaw = _ang.dot(_up);
       const expected = -this.forwardSpeed * Math.tan(this.steerAngle) / (H.frontAxle + H.rearAxle);
       const excess = yaw - expected;
       if (Math.abs(yaw) > Math.abs(expected) || Math.sign(yaw) !== Math.sign(expected)) {
-        const torque = -H.assists.stability * 4 * H.inertia[1] * excess;
+        const torque = -stab * 4 * H.inertia[1] * excess;
         _p.copy(_up).multiplyScalar(torque * dt);
         body.applyTorqueImpulse({ x: _p.x, y: _p.y, z: _p.z }, true);
       }

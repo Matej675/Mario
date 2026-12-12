@@ -35,7 +35,7 @@ export class Game {
   private pauseReason: PauseReason = 'manual';
   private usedPhone = false;
   private input: DriverInput = { steer: 0, throttle: 0, brake: 0 };
-  private prevGas = 0;
+  private gasArmed = false;
   private acc = 0;
   private last = performance.now();
   private orbit = 0;
@@ -149,8 +149,10 @@ export class Game {
     const phone = this.link.live;
     if (phone) { this.input.steer = this.link.input.steer; this.input.throttle = this.link.input.throttle; this.input.brake = this.link.input.brake; }
     else { this.input.steer = this.kb.steer; this.input.throttle = this.kb.throttle; this.input.brake = this.kb.brake; }
-    const gasEdge = phone && this.prevGas < 0.2 && this.input.throttle > 0.5;
-    this.prevGas = phone ? this.input.throttle : 0;
+    // a fresh press of the gas (released first, then pushed past halfway; the phone ramps the pedal)
+    if (!phone || this.input.throttle < 0.2) this.gasArmed = phone;
+    const gasEdge = phone && this.gasArmed && this.input.throttle > 0.5;
+    if (gasEdge) this.gasArmed = false;
     if (gasEdge && this.mode === 'lobby') this.drive();
     else if (gasEdge && this.mode === 'paused') this.resume();
 

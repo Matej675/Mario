@@ -2,7 +2,7 @@
 
 **Play:** https://matej675.github.io/Mario/ (open it on the tablet, then scan the QR code with your phone)
 
-A racing game for a tablet, with your **phone as the steering wheel**. Tilt the phone like a wheel to steer. Brake is on the left, gas on the right. Both pedals are analog: the higher up you press, the harder it pushes.
+A racing game for a tablet, with your **phone as the steering wheel**. Tilt the phone like a wheel to steer; the level landscape position is always straight ahead. Brake is on the left, gas on the right: press anywhere on a pedal.
 
 Status: **Phase 1 (foundation)**. Pairing, the phone controller and the handling model on a test pad, with a placeholder car.
 
@@ -55,7 +55,7 @@ For local development, run `npm run dev`. It serves on your LAN, but phones only
 
 ## Phone controls
 
-- **Recalibrate** sets how you're holding the phone right now as "straight".
+- Straight ahead is always the level landscape position. **Recalibrate** sets a different hold as straight; *Defaults* in settings returns to level.
 - **⚙** opens settings for max tilt angle (default ±45°), deadzone, response curve, smoothing and vibration.
 - **Pause**, **Reset car**, **Camera** (chase or hood).
 - Reverse: stop, then keep holding brake.

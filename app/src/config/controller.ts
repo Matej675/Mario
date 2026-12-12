@@ -10,9 +10,11 @@ export const CONTROLLER = {
   /** One-Euro filter settings per preset: min cutoff (Hz) and speed coefficient. */
   smoothingPresets: { low: [2.6, 0.03], medium: [1.6, 0.02], high: [0.9, 0.012] } as Record<string, [number, number]>,
   /** Steering response curve: 1 = linear, >1 = gentler near centre, finer control. */
-  curve: 1.25,
+  curve: 1.0,
   haptics: true,
-  /** Pedal: a touch at the very bottom gives this much; the top third of the pedal is full. */
-  pedalMin: 0.12,
-  pedalFullAt: 0.7,
+  /** Pedals work like real pedals: touch anywhere = pressed. Time (ms) to go from released to floored and back.
+   *  A short ramp feels like pushing a pedal rather than flipping a switch, and is kinder to the tyres. */
+  gasPressMs: 110,
+  brakePressMs: 70,
+  pedalReleaseMs: 60,
 };

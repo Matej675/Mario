@@ -36,32 +36,32 @@ export const HANDLING = {
   // ---------------------------------------------------------------- tires
   tires: {
     /** Grip multiplier on top of the surface grip. ~1.0 = road tyre, 1.3+ = slick. */
-    gripFront: 1.18,
-    gripRear: 1.22,
+    gripFront: 1.16,
+    gripRear: 1.15,
     /** Slip angle (deg) where lateral grip peaks. Smaller = sharper, more responsive. */
     peakSlipFront: 7.5,
-    peakSlipRear: 7.0,
+    peakSlipRear: 6.5,
     /** How much grip is left once fully sliding, as a fraction of peak (lower = snappier drift). */
-    slideGripFront: 0.82,
-    slideGripRear: 0.8,
+    slideGripFront: 0.85,
+    slideGripRear: 0.74,
     /** How quickly grip falls away after the peak (higher = falls off sooner). */
-    falloffFront: 0.55,
-    falloffRear: 0.6,
+    falloffFront: 0.5,
+    falloffRear: 0.75,
     /** Grip per kg drops as load rises (real tyres do this). 0 = off. */
     loadSensitivity: 0.12,
     /** When a wheel spins or locks, longitudinal force drops to this fraction of peak. */
     longSlideGrip: 0.82,
     /** Lateral grip left on a spinning/locked wheel (makes power-oversteer and lock-up understeer). */
-    lateralWhileSpinning: 0.38,
+    lateralWhileSpinning: 0.32,
     rollingResistance: 0.012,     // fraction of wheel load
   },
 
   // ---------------------------------------------------------------- steering
   steering: {
-    maxAngleLowSpeed: 34,         // deg of front wheel angle at walking pace
-    maxAngleHighSpeed: 4.5,       // deg floor at very high speed
+    maxAngleLowSpeed: 38,         // deg of front wheel angle at walking pace
+    maxAngleHighSpeed: 8,       // deg floor at very high speed
     /** Speed (m/s) where the lock has dropped to half. Lower = calmer at speed. */
-    halfAngleSpeed: 13,
+    halfAngleSpeed: 22,
     /** How fast the front wheels turn toward the requested angle (deg/s). */
     rate: 260,
     returnRate: 340,
@@ -71,12 +71,15 @@ export const HANDLING = {
   assists: {
     /** Automatic counter-steer when the rear slides. 0 = off, 1 = strong. */
     countersteer: 0.55,
-    /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. */
-    stability: 0.5,
-    /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner. */
-    tractionControl: 0.7,
+    /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. At low speed / above ~125 km/h. */
+    stability: 0.3,
+    stabilityHighSpeed: 0.55,
+    /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner.
+     *  Blends from the low-speed value (below ~45 km/h) to the high-speed one (above ~125 km/h). */
+    tractionControl: 0.3,
+    tractionControlHighSpeed: 0.9,
     /** ABS: 0 = off (wheels can lock), 1 = never locks and keeps steering grip while braking in a turn. */
-    abs: 0.85,
+    abs: 0.72,
   },
 
   // ---------------------------------------------------------------- engine & gearbox (rear-wheel drive)
@@ -85,7 +88,7 @@ export const HANDLING = {
     redlineRpm: 7600,
     limiterRpm: 7900,
     /** [rpm, Nm] points of the full-throttle torque curve. */
-    torqueCurve: [[800, 230], [2000, 320], [3500, 385], [5000, 420], [6200, 410], [7200, 370], [8000, 320]] as [number, number][],
+    torqueCurve: [[800, 250], [2000, 360], [3500, 430], [5000, 470], [6200, 460], [7200, 415], [8000, 360]] as [number, number][],
     engineBraking: 70,            // Nm of drag at redline with the throttle closed
     revUpRate: 9000,              // rpm/s the engine can rise when unloaded (clutch slip, wheelspin)
     revDownRate: 6000,
@@ -108,14 +111,14 @@ export const HANDLING = {
   // ---------------------------------------------------------------- brakes
   brakes: {
     maxForce: 15500,              // N total at the tyres with the pedal floored
-    frontBias: 0.7,
+    frontBias: 0.67,
   },
 
   // ---------------------------------------------------------------- aero
   aero: {
     drag: 0.40,                   // 0.5·rho·Cd·A  (N per (m/s)²)
-    downforce: 0.55,              // 0.5·rho·Cl·A
-    downforceFrontShare: 0.45,
+    downforce: 0.9,               // 0.5·rho·Cl·A
+    downforceFrontShare: 0.35,   // rear-biased: the car gets calmer the faster it goes
   },
 };
 
