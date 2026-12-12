@@ -9,15 +9,15 @@ export const HANDLING = {
   // ---------------------------------------------------------------- body
   mass: 1300,                     // kg
   /** Principal moments of inertia [roll(x), yaw(y), pitch(z)]. Bigger yaw = lazier rotation. */
-  inertia: [2250, 2500, 600] as [number, number, number],
+  inertia: [2300, 2750, 650] as [number, number, number],
   /** Centre of mass height above the ground when resting. Higher = more body roll and weight transfer. */
   comHeight: 0.5,
   /** Distance from the centre of mass to the front / rear axle. front < rear = more weight on the front. */
-  frontAxle: 1.25,
-  rearAxle: 1.35,
-  halfTrackFront: 0.81,           // half the distance between the left and right wheels
-  halfTrackRear: 0.80,
-  wheelRadius: 0.34,
+  frontAxle: 1.34,
+  rearAxle: 1.46,
+  halfTrackFront: 0.97,           // half the distance between the left and right wheels
+  halfTrackRear: 0.98,
+  wheelRadius: 0.38,
 
   // ---------------------------------------------------------------- suspension (per wheel)
   suspension: {
@@ -27,8 +27,8 @@ export const HANDLING = {
     springRear: 40000,
     damperBump: 2800,             // N·s/m when compressing
     damperRebound: 3800,          // N·s/m when extending
-    antiRollFront: 6500,          // N/m: resists the left and right side compressing differently
-    antiRollRear: 3500,
+    antiRollFront: 4200,          // N/m: resists the left and right side compressing differently
+    antiRollRear: 2300,
     /** Where tire forces push the body: 0 = at the ground (lots of lean), 1 = at the CoM (no lean). */
     forcePointHeight: 0.2,
   },

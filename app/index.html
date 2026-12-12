@@ -13,7 +13,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="loading">Loading…</div>
+<div id="loading"><div class="ld"><b>Tilt Rally</b><span id="ldTxt">Loading…</span><div class="ldBar"><i id="ldFill"></i></div></div></div>
 
 <section id="lobby" hidden>
   <div class="card">
@@ -33,8 +33,9 @@
     <div class="row">
       <button id="btnKeyboard">Drive with keyboard</button>
       <button id="btnFs" class="ghost">Full screen</button>
+      <button id="btnSet" class="ghost">Settings</button>
     </div>
-    <p class="note">Phase 1 test pad: slalom, skidpad with curbs, gravel trap, speed bumps, walls.</p>
+    <p class="note">Alpenring, 1.05 km. Free practice: R or the phone's reset button repairs the car.</p>
   </div>
 </section>
 
@@ -45,12 +46,22 @@
     <div class="rpm"><div class="rpmBar"><div id="rpmFill"></div></div><span id="rpmTxt">0 rpm</span></div>
   </div>
   <div id="link" class="link"></div>
-  <div class="tools"><button id="btnFps" class="mini">FPS</button><button id="btnTel" class="mini">Telemetry</button></div>
+  <div class="tools"><button id="btnFps" class="mini">FPS</button><button id="btnTel" class="mini">Telemetry</button><button id="btnSet2" class="mini">Settings</button></div>
+  <div class="dmg" id="dmgBox"><div class="dmgCar"><i id="dF"></i><i id="dR"></i><i id="dL"></i><i id="dRt"></i></div><span>Damage</span></div>
 </section>
 
 <div id="tel" class="tel" hidden></div>
 <div id="fps" class="fps" hidden></div>
 <div id="toast" class="toast"></div>
+<section id="settings" hidden>
+  <div class="card small">
+    <h2>Settings</h2>
+    <div class="set"><span>Graphics</span><div class="seg" data-key="gfx"><button data-v="high">High</button><button data-v="medium">Medium</button></div></div>
+    <div class="set"><span>Damage</span><div class="seg" data-key="dmg"><button data-v="off">Off</button><button data-v="visual">Visual</button><button data-v="full">Full</button></div></div>
+    <p class="note" style="text-align:left">Visual: dents only. Full: dents plus bent suspension (the car pulls) and lost power after big front hits.</p>
+    <div class="row" style="justify-content:center"><button id="btnSetClose">Done</button></div>
+  </div>
+</section>
 <section id="pause" hidden><div class="card small"><h2 id="pauseTitle">Paused</h2><p id="pauseDetail"></p></div></section>
 
 <script type="module" src="./src/host/main.ts"></script>

@@ -3,10 +3,16 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer';
-import { PlaceholderCar } from '../render/PlaceholderCar';
+import { CarModel } from '../render/CarModel';
+import { Effects } from '../render/Effects';
+import { Assets } from '../assets/Assets';
+import { Damage, type DamageMode } from '../physics/Damage';
+import { DAMAGE } from '../../config/damage';
 import { ChaseCamera } from '../camera/ChaseCamera';
 import { Vehicle, type DriverInput } from '../physics/Vehicle';
 import { buildTestPad, type Track } from '../track/TestPad';
+import { Circuit } from '../track/Circuit';
+import type { PresetName } from '../../config/graphics';
 import { HostLink, type LinkState } from '../net/HostLink';
 import { Keyboard } from '../input/Keyboard';
 import { Audio } from '../audio/Audio';
@@ -24,7 +30,11 @@ export class Game {
   private r!: Renderer;
   private track!: Track;
   private vehicle!: Vehicle;
-  private car!: PlaceholderCar;
+  private car!: CarModel;
+  private effects!: Effects;
+  private damage!: Damage;
+  private circuit?: Circuit;
+  private dentAt = 0;
   private cam!: ChaseCamera;
   private link = new HostLink();
   private kb = new Keyboard();
@@ -50,11 +60,26 @@ export class Game {
     this.events = new RAPIER.EventQueue(true);
 
     this.r = new Renderer(canvas);
-    this.track = buildTestPad(this.world, this.r.scene);
+    const assets = new Assets(this.r.renderer);
+    assets.onProgress = f => this.ui.loading(f * 0.9, 'Loading track and car…');
+    const carP = CarModel.load(assets);
+    await this.r.env.load(assets);
+    if (new URLSearchParams(location.search).has('pad')) this.track = buildTestPad(this.world, this.r.scene);
+    else {
+      this.circuit = new Circuit();
+      await this.circuit.build(assets, this.world, this.r.scene, this.r.preset);
+      this.track = this.circuit;
+      this.r.onPreset(p => this.circuit?.applyPreset(p));
+    }
+    this.ui.loading(0.95, 'Starting…');
     this.vehicle = new Vehicle(this.world, (x, z) => this.track.surfaceAt(x, z), this.track.spawn);
-    this.car = new PlaceholderCar();
+    this.car = await carP;
     this.r.scene.add(this.car.group);
+    this.effects = new Effects(this.r.scene);
+    this.damage = new Damage(this.vehicle);
+    try { const m = localStorage.getItem('tr-dmg'); if (m === 'off' || m === 'visual' || m === 'full') this.damage.mode = m; } catch { /* ignore */ }
     this.cam = new ChaseCamera(this.r.camera);
+    this.r.renderer.compile(this.r.scene, this.r.camera);
 
     this.link.onState = s => this.onLinkState(s);
     this.link.onMessage = m => this.onPhone(m);
@@ -76,6 +101,12 @@ export class Game {
     document.getElementById('btnFs')!.onclick = () => void goFullscreenLandscape();
     document.getElementById('btnFps')!.onclick = () => this.ui.toggleFps();
     document.getElementById('btnTel')!.onclick = () => this.ui.toggleTelemetry();
+    this.ui.bindSettings(
+      key => key === 'gfx' ? this.r.presetName : this.damage.mode,
+      (key, v) => {
+        if (key === 'gfx') this.r.setPreset(v as PresetName);
+        else { this.damage.mode = v as DamageMode; if (v === 'off') this.repair(); try { localStorage.setItem('tr-dmg', v); } catch { /* ignore */ } }
+      });
   }
 
   private onKey(code: string): void {
@@ -93,7 +124,7 @@ export class Game {
   private drive(): void {
     this.mode = 'drive';
     this.ui.showLobby(false); this.ui.hidePause();
-    this.cam.snap();
+    this.cam.snap(); this.r.post.cut();
     this.audio.unlock();
   }
 
@@ -116,9 +147,13 @@ export class Game {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.vehicle.currQuat);
     const yaw = Math.atan2(-fwd.x, -fwd.z);   // rotation about +Y that turns -Z into this heading
     this.vehicle.reset(this.track.resetPoint(p.x, p.z, yaw));
-    this.cam.snap();
-    this.ui.toast('Car reset');
+    const repaired = this.damage.total > 0 || this.car.deformer.dented;
+    this.repair();
+    this.cam.snap(); this.r.post.cut();
+    this.ui.toast(repaired ? 'Car reset and repaired' : 'Car reset');
   }
+
+  private repair(): void { this.damage.repair(); this.car.repair(); this.car.deformer.dented = false; }
 
   private onLinkState(s: LinkState): void {
     void this.ui.updatePairing(this.link);
@@ -171,13 +206,12 @@ export class Game {
       }
       if (n === 12) this.acc = 0;
       if (this.vehicle.upsideDownTime > 2.5) this.resetCar();
-      this.track.update();
       if (drive) this.haptics(now);
     }
 
     // render
     const alpha = this.mode === 'paused' ? 1 : this.acc / STEP;
-    this.car.update(this.vehicle, alpha);
+    this.car.update(this.vehicle, alpha, this.mode === 'paused' ? 0 : dt);
     this.carPos.copy(this.car.group.position); this.carQuat.copy(this.car.group.quaternion);
     const lv = this.vehicle.body.linvel(), av = this.vehicle.body.angvel();
     this.vel.set(lv.x, lv.y, lv.z);
@@ -191,8 +225,10 @@ export class Game {
       const shake = Math.max(0, (this.vehicle.speed - 35) / 45) + offroad * Math.min(1, this.vehicle.speed / 15) * 0.8;
       this.cam.update(dt, this.carPos, this.carQuat, this.vel, av.y, this.mode === 'paused' ? 0 : shake);
     }
-    this.r.followSun(this.carPos);
-    this.r.render();
+    this.track.update(this.r.camera.position);
+    this.effects.update(this.vehicle, this.carQuat, this.r.camera, this.mode === 'paused' ? 0 : dt, this.mode !== 'paused');
+    this.r.env.follow(this.carPos);
+    this.r.render(dt, this.mode === 'drive' ? 1 : 0);
     this.r.adapt(frameMs, now);
 
     const slide = Math.max(...this.vehicle.wheels.map(w => w.contact ? w.slide : 0));
@@ -200,6 +236,7 @@ export class Game {
     this.audio.update({ rpm: d.rpm, throttle: this.vehicle.throttle, limiter: d.limiter, idleRpm: HANDLING.engine.idleRpm, redlineRpm: HANDLING.engine.redlineRpm,
       speed: this.vehicle.speed, slide, offroad: this.offroadAmount() }, this.mode === 'drive');
     this.ui.frame(now, this.vehicle, this.link, this.input.steer, this.r.pixelRatio);
+    this.ui.damage(this.damage.front, this.damage.rear, this.damage.left, this.damage.right, this.damage.mode !== 'off');
     this.sendStatus(now);
   }
 
@@ -211,17 +248,61 @@ export class Game {
 
   // ---------------------------------------------------------------- feedback
   private drainCollisions(): void {
-    const carBody = this.vehicle.body.handle;
+    const body = this.vehicle.body;
+    const carBody = body.handle;
     const isCar = (h: number) => this.world.getCollider(h)?.parent()?.handle === carBody;
     this.events.drainContactForceEvents(e => {
-      if (!isCar(e.collider1()) && !isCar(e.collider2())) return;
-      const strength = Math.min(1, e.totalForceMagnitude() / 90000);
+      const c1 = e.collider1(), c2 = e.collider2();
+      const car1 = isCar(c1);
+      if (!car1 && !isCar(c2)) return;
+      const force = e.totalForceMagnitude();
+      // where and which way: the deepest contact of the pair (a trimesh gives one manifold per triangle);
+      // the normal is turned to point from the obstacle into the car
+      const col1 = this.world.getCollider(c1), col2 = this.world.getCollider(c2);
+      let point: THREE.Vector3 | null = null, best = Infinity; const n = new THREE.Vector3();
+      this.world.contactPair(col1, col2, (m, flipped) => {
+        const first = flipped ? col2 : col1;
+        for (let i = 0; i < m.numContacts(); i++) {
+          const d = m.contactDist(i);
+          if (d >= best) continue;
+          const lp = m.localContactPoint1(i), ln = m.localNormal1();
+          if (!lp || !ln) continue;
+          const r = first.rotation(), t = first.translation();
+          const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+          point = new THREE.Vector3(lp.x, lp.y, lp.z).applyQuaternion(q).add(new THREE.Vector3(t.x, t.y, t.z));
+          n.set(ln.x, ln.y, ln.z).applyQuaternion(q);              // outward from the manifold's first collider
+          const carIsFirst = isCar(first.handle);
+          if (carIsFirst) n.negate();
+          best = d;
+        }
+      });
+      const dv = force * STEP / HANDLING.mass;   // speed the car lost in this step (m/s)
+      const strength = Math.min(1, force / 90000);
+      if (point && n.y < 0.75) this.impact(point, n, dv);   // ground contacts (landing, bottoming out) don't dent
       if (strength < 0.04) return;
       const now = performance.now();
       if (now - this.hapticAt < 120) return;
       this.audio.impact(strength);
       this.haptic(Math.round(25 + strength * 90), true);
     });
+  }
+
+  /** A hit on the body: dent the shell, bend the suspension (Full), kick the soft body. */
+  private impact(worldPoint: THREE.Vector3, intoCar: THREE.Vector3, dv: number): void {
+    if (this.damage.mode === 'off' || dv < DAMAGE.minImpactSpeed) return;
+    const now = performance.now();
+    if (now - this.dentAt < 90) return;    // one dent per hit, not one per physics step of the same contact
+    this.dentAt = now;
+    const q = this.vehicle.currQuat, inv = q.clone().invert();
+    const local = worldPoint.clone().sub(this.vehicle.currPos).applyQuaternion(inv);
+    const depth = this.damage.hit(local, dv);
+    if (depth <= 0) return;
+    // the deformer works on the rendered model: place the hit on the model's surface where it is now
+    this.car.group.updateMatrixWorld(true);
+    const p = local.clone().applyMatrix4(this.car.group.matrixWorld);
+    this.car.deformer.dent(p, intoCar, depth, DAMAGE.dentRadius + depth * DAMAGE.dentRadiusPerDepth);
+    const dirLocal = intoCar.clone().applyQuaternion(inv);
+    this.car.jolt(dirLocal, Math.min(0.6, dv * 0.04));
   }
 
   private haptic(p: number | number[], important = false): void {

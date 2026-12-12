@@ -15,7 +15,7 @@ export interface Track {
   spawn: { pos: THREE.Vector3; yaw: number };
   /** Safe place to put the car back near (x, z). */
   resetPoint(x: number, z: number, yaw: number): { pos: THREE.Vector3; yaw: number };
-  update(): void;
+  update(camPos?: THREE.Vector3): void;
   group: THREE.Group;
 }
 

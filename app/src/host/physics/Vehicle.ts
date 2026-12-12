@@ -39,6 +39,8 @@ export interface Wheel {
   surface: SurfaceId;
   fx: number;                    // last longitudinal tyre force (N)
   fy: number;                    // last lateral tyre force (N)
+  toe: number;                   // rad, from damage (adds to steering; makes the car pull)
+  camber: number;                // rad, from damage (visual)
   contactPoint: THREE.Vector3;
   normal: THREE.Vector3;
 }
@@ -59,6 +61,8 @@ export class Vehicle {
   forwardSpeed = 0;
   bodySlip = 0;                 // rad, angle between heading and travel direction
   upsideDownTime = 0;
+  /** Engine power multiplier (damage). */
+  powerScale = 1;
   /** Interpolation states (render between the last two physics steps). */
   readonly prevPos = new THREE.Vector3(); readonly currPos = new THREE.Vector3();
   readonly prevQuat = new THREE.Quaternion(); readonly currQuat = new THREE.Quaternion();
@@ -72,9 +76,9 @@ export class Vehicle {
       .setCanSleep(false).setCcdEnabled(true).setAngularDamping(0.05).setLinearDamping(0);
     this.body = world.createRigidBody(desc);
     this.collider = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(0.93, 0.3, 2.2).setTranslation(0, 0.05, 0).setDensity(0).setFriction(0.25).setRestitution(0.15)
+      RAPIER.ColliderDesc.cuboid(0.97, 0.25, 2.17).setTranslation(0, -0.08, -0.09).setDensity(0).setFriction(0.25).setRestitution(0.15)
         .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(1500), this.body);
-    world.createCollider(RAPIER.ColliderDesc.cuboid(0.72, 0.26, 1.05).setTranslation(0, 0.6, 0.2).setDensity(0).setFriction(0.25)
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.78, 0.24, 1.25).setTranslation(0, 0.41, 0.15).setDensity(0).setFriction(0.25)
       .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(1500), this.body);
 
     const mountY = -(H.comHeight - H.wheelRadius) + 0.222; // static suspension length ≈ 0.22 m
@@ -82,7 +86,7 @@ export class Vehicle {
       name, front, left, driven: !front,
       mount: new THREE.Vector3((left ? -1 : 1) * (front ? H.halfTrackFront : H.halfTrackRear), mountY, front ? -H.frontAxle : H.rearAxle),
       contact: false, compression: 0, prevCompression: 0, suspLen: S.restLength, load: 0, steer: 0, spin: 0, omega: 0,
-      slipAngle: 0, spinning: false, locked: false, slide: 0, surface: 'asphalt', fx: 0, fy: 0, contactPoint: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
+      slipAngle: 0, spinning: false, locked: false, slide: 0, surface: 'asphalt', fx: 0, fy: 0, toe: 0, camber: 0, contactPoint: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
     });
     this.wheels = [mk('FL', true, true), mk('FR', true, false), mk('RL', false, true), mk('RR', false, false)];
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
@@ -131,7 +135,7 @@ export class Vehicle {
     const wheelOmega = rear.reduce((s, w) => s + w.omega, 0) / rear.length;
     const groundOmega = this.forwardSpeed / H.wheelRadius;
     this.driveTorque = this.drivetrain.update(this.throttle, this.brake, rear.some(w => w.contact) ? groundOmega : wheelOmega,
-      rear.some(w => w.spinning), dt);
+      rear.some(w => w.spinning), dt) * this.powerScale;
 
     // ---------------------------------------------------------------- steering (speed sensitive, assisted)
     const st = H.steering;
@@ -189,7 +193,7 @@ export class Vehicle {
     const nominal = H.mass * G / 4;
     const massShare = H.mass / 4;
     for (const w of this.wheels) {
-      w.steer = w.front ? this.steerAngle : 0;
+      w.steer = (w.front ? this.steerAngle : 0) + w.toe;
       if (!w.contact) {
         w.spinning = w.locked = false; w.slide = 0;
         const freeOmega = w.driven && this.throttle > 0.1 ? w.omega + this.throttle * 40 * dt : w.omega * (1 - 2 * dt);

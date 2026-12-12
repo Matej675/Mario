@@ -56,6 +56,35 @@ export class Ui {
   }
   hidePause(): void { $('pause').hidden = true; }
 
+  // ---------------------------------------------------------------- loading + settings + damage
+  loading(fraction: number, text?: string): void {
+    const f = document.getElementById('ldFill'); if (f) f.style.transform = `scaleX(${Math.max(0, Math.min(1, fraction))})`;
+    const t = document.getElementById('ldTxt'); if (t && text) t.textContent = text;
+  }
+
+  /** Wire the settings panel. `get` returns the current value of a segmented control, `set` applies a choice. */
+  bindSettings(get: (key: string) => string, set: (key: string, value: string) => void): void {
+    const panel = $('settings');
+    const refresh = () => panel.querySelectorAll<HTMLElement>('.seg').forEach(seg => {
+      const cur = get(seg.dataset.key!);
+      seg.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === cur)));
+    });
+    panel.querySelectorAll<HTMLElement>('.seg').forEach(seg => seg.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
+      b.onclick = () => { set(seg.dataset.key!, b.dataset.v!); refresh(); };
+    }));
+    const open = () => { refresh(); panel.hidden = false; };
+    $('btnSet').onclick = open; $('btnSet2').onclick = open;
+    $('btnSetClose').onclick = () => { panel.hidden = true; };
+  }
+  get settingsOpen(): boolean { return !$('settings').hidden; }
+
+  damage(front: number, rear: number, left: number, right: number, enabled: boolean): void {
+    const box = $('dmgBox');
+    box.classList.toggle('on', enabled && front + rear + left + right > 0.02);
+    const set = (id: string, v: number) => { const el = $(id); el.style.opacity = String(Math.min(1, v * 1.4)); el.style.background = v > 0.6 ? '#e2503c' : '#e8c547'; };
+    set('dF', front); set('dR', rear); set('dL', left); set('dRt', right);
+  }
+
   toast(text: string): void {
     const el = $('toast'); el.textContent = text; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
