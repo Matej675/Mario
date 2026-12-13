@@ -74,11 +74,48 @@ export class CarModel {
       // brake callipers steer with the wheel but do not spin
       const pad = node.children.find(c => /BrakePad/.test(c.name));
       if (pad) { node.updateMatrixWorld(true); const m = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(spinner.matrixWorld).invert(), pad.matrixWorld); pad.removeFromParent(); m.decompose(pad.position, pad.quaternion, pad.scale); pivot.add(pad); }
+      // The source model is posed with its front wheels steered ~30°; straighten each wheel (and its calliper)
+      // so the steering pivot turns it equally both ways.
+      const yaw = CarModel.wheelYaw(node);
+      if (Math.abs(yaw) > THREE.MathUtils.degToRad(0.5)) {
+        const fix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        node.quaternion.premultiply(fix); node.position.applyQuaternion(fix);
+        if (pad) { pad.quaternion.premultiply(fix); pad.position.applyQuaternion(fix); }
+      }
       this.wheels.push({ pivot, spinner });
     }
     this.group.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.setupSteeringWheel();
     this.deformer = new Deformer(this.model, m => /^Body(?!Underside)|^License/.test(m.name) || /^Body/.test(m.parent?.name ?? ''));
+  }
+
+  /**
+   * How far a wheel (at its pivot, parent frame) is turned about the vertical: the axle is the horizontal
+   * direction along which the wheel's vertices spread least. Returns the yaw that turns the axle onto ±x.
+   */
+  private static wheelYaw(node: THREE.Object3D): number {
+    const parent = node.parent!;
+    parent.updateMatrixWorld(true);
+    const inv = parent.matrixWorld.clone().invert(), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    let n = 0, sx = 0, sz = 0, sxx = 0, szz = 0, sxz = 0;
+    node.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      m.multiplyMatrices(inv, mesh.matrixWorld);
+      const pos = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m);
+        n++; sx += p.x; sz += p.z; sxx += p.x * p.x; szz += p.z * p.z; sxz += p.x * p.z;
+      }
+    });
+    if (!n) return 0;
+    const cxx = sxx / n - (sx / n) ** 2, czz = szz / n - (sz / n) ** 2, cxz = sxz / n - (sx / n) * (sz / n);
+    // direction of least spread in the x-z plane (minor axis of the 2x2 covariance)
+    let phi = 0.5 * Math.atan2(2 * cxz, cxx - czz) + Math.PI / 2;
+    while (phi > Math.PI / 2) phi -= Math.PI;
+    while (phi <= -Math.PI / 2) phi += Math.PI;
+    // axle along (cos phi, 0, sin phi); a turn of phi about +y brings it onto x
+    return phi;
   }
 
   private setupMaterials(): void {
