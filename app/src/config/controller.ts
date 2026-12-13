@@ -8,7 +8,7 @@ export const CONTROLLER = {
   /** Smoothing preset: higher = smoother but slightly more lag. */
   smoothing: 'medium' as 'low' | 'medium' | 'high',
   /** One-Euro filter settings per preset: min cutoff (Hz) and speed coefficient. */
-  smoothingPresets: { low: [2.6, 0.03], medium: [1.6, 0.02], high: [0.9, 0.012] } as Record<string, [number, number]>,
+  smoothingPresets: { low: [3.6, 0.04], medium: [2.4, 0.03], high: [1.4, 0.015] } as Record<string, [number, number]>,
   /** Steering response curve: 1 = linear, >1 = gentler near centre, finer control. */
   curve: 1.0,
   haptics: true,

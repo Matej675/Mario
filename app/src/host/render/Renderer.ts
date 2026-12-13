@@ -17,6 +17,7 @@ export class Renderer {
   targetFps = 60;
   private frameTimes: number[] = [];
   private lastAdjust = 0;
+  private resizePending = false;
   private presetListeners: ((p: Preset) => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -30,7 +31,7 @@ export class Renderer {
     let saved: PresetName = 'high';
     try { const s = localStorage.getItem('tr-gfx'); if (s === 'medium' || s === 'high') saved = s; } catch { /* ignore */ }
     this.setPreset(saved);
-    addEventListener('resize', () => this.resize());
+    addEventListener('resize', () => { this.resizePending = true; });
   }
 
   onPreset(fn: (p: Preset) => void): void { this.presetListeners.push(fn); }
@@ -49,6 +50,7 @@ export class Renderer {
   get maxPixelRatio(): number { return Math.min(window.devicePixelRatio || 1, this.preset.maxPixelRatio); }
 
   resize(): void {
+    this.resizePending = false;
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
@@ -70,11 +72,14 @@ export class Renderer {
     const lo = Math.min(this.preset.minPixelRatio, this.maxPixelRatio);
     if (p90 > budget * 1.12) next = Math.max(lo, this.pixelRatio - 0.08);
     else if (p90 < budget * 0.82) next = Math.min(this.maxPixelRatio, this.pixelRatio + 0.04);
-    if (Math.abs(next - this.pixelRatio) > 0.001) { this.pixelRatio = next; this.resize(); this.frameTimes.length = 0; }
+    // Resizing a WebGL canvas clears it. This runs after the frame was drawn, so resizing here would show a
+    // black frame: apply the new size just before the next frame is drawn instead.
+    if (Math.abs(next - this.pixelRatio) > 0.001) { this.pixelRatio = next; this.resizePending = true; this.frameTimes.length = 0; }
     this.lastAdjust = now;
   }
 
   render(dt: number, blur: number): void {
+    if (this.resizePending) { this.resizePending = false; this.resize(); }
     this.post.sunDir.copy(this.env.sunDir);
     this.post.render(this.scene, this.camera, dt, blur);
   }

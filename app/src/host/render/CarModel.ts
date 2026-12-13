@@ -205,6 +205,9 @@ export class CarModel {
     const qParent = node.parent.getWorldQuaternion(new THREE.Quaternion());
     // model space -> parent space
     this.wheelAxis.copy(axisModel).applyQuaternion(qModel).applyQuaternion(qParent.invert()).normalize();
+    // the source model poses the wheel turned 15° to the right (measured: that is where its spokes are
+    // mirror-symmetric); make the centred position the rest position
+    this.wheelRest.premultiply(new THREE.Quaternion().setFromAxisAngle(this.wheelAxis, THREE.MathUtils.degToRad(-15)));
   }
 
   /** Driver's eye in model space (central seat, behind the wheel). */

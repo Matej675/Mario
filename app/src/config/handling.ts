@@ -9,7 +9,7 @@ export const HANDLING = {
   // ---------------------------------------------------------------- body
   mass: 1300,                     // kg
   /** Principal moments of inertia [roll(x), yaw(y), pitch(z)]. Bigger yaw = lazier rotation. */
-  inertia: [2300, 2750, 650] as [number, number, number],
+  inertia: [2300, 2300, 650] as [number, number, number],
   /** Centre of mass height above the ground when resting. Higher = more body roll and weight transfer. */
   comHeight: 0.5,
   /** Distance from the centre of mass to the front / rear axle. front < rear = more weight on the front. */
@@ -27,17 +27,18 @@ export const HANDLING = {
     springRear: 40000,
     damperBump: 2800,             // N·s/m when compressing
     damperRebound: 3800,          // N·s/m when extending
-    antiRollFront: 4200,          // N/m: resists the left and right side compressing differently
-    antiRollRear: 2300,
+    antiRollFront: 5200,          // N/m: resists the left and right side compressing differently
+    antiRollRear: 3000,
     /** Where tire forces push the body: 0 = at the ground (lots of lean), 1 = at the CoM (no lean). */
     forcePointHeight: 0.2,
   },
 
   // ---------------------------------------------------------------- tires
   tires: {
-    /** Grip multiplier on top of the surface grip. ~1.0 = road tyre, 1.3+ = slick. */
-    gripFront: 1.25,
-    gripRear: 1.32,
+    /** Grip multiplier on top of the surface grip. ~1.0 = road tyre, 1.3+ = slick. Set high (arcade): the
+     *  circuit's 20-38 m corners should go at 65-90 km/h. */
+    gripFront: 1.75,
+    gripRear: 1.86,
     /** Slip angle (deg) where lateral grip peaks. Smaller = sharper, more responsive. The rear peaking later
      *  than the front makes the car stable: it pushes wide at the limit rather than spinning. */
     peakSlipFront: 7,
@@ -63,7 +64,7 @@ export const HANDLING = {
     maxAngleHighSpeed: 2.5,       // deg floor at very high speed
     /** Above walking pace, full steering asks for this share of the tyres' grip (1 = exactly the limit).
      *  The lock shrinks with speed so that full tilt always means "turn as hard as the car can". */
-    gripUse: 1.05,
+    gripUse: 1.15,
     /** ...plus this many degrees for the front tyres' slip (front peak slip minus rear peak slip, plus a little). */
     slipMargin: 2.0,
     /** How fast the front wheels turn toward the requested angle (deg/s at full low-speed lock). At speed the
@@ -77,15 +78,15 @@ export const HANDLING = {
   // ---------------------------------------------------------------- driver assists (help with tilt steering)
   assists: {
     /** Automatic counter-steer when the rear slides. 0 = off, 1 = strong. */
-    countersteer: 0.6,
+    countersteer: 0.7,
     /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. */
     stability: 0.25,
     stabilityHighSpeed: 0.8,
     /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner. */
-    tractionControl: 0.1,
+    tractionControl: 0.45,
     tractionControlHighSpeed: 0.95,
     /** The assists above blend from their low-speed value (below blendFrom, m/s) to the high-speed one (above blendTo).
-     *  Below ~60 km/h the car slides when provoked; from ~100 km/h it is planted. */
+     *  Below ~60 km/h the assists are looser (a hard stab of gas can still step the rear out); from ~100 km/h the car is planted. */
     blendFrom: 16,
     blendTo: 27,
     /** ABS: 0 = off (wheels can lock), 1 = never locks and keeps steering grip while braking in a turn. */
@@ -120,15 +121,15 @@ export const HANDLING = {
 
   // ---------------------------------------------------------------- brakes
   brakes: {
-    maxForce: 15500,              // N total at the tyres with the pedal floored
+    maxForce: 21000,              // N total at the tyres with the pedal floored
     frontBias: 0.67,
   },
 
   // ---------------------------------------------------------------- aero
   aero: {
     drag: 0.40,                   // 0.5·rho·Cd·A  (N per (m/s)²)
-    downforce: 0.9,               // 0.5·rho·Cl·A
-    downforceFrontShare: 0.42,   // rear-biased: the car gets calmer the faster it goes
+    downforce: 1.8,               // 0.5·rho·Cl·A
+    downforceFrontShare: 0.45,   // rear-biased: the car gets calmer the faster it goes
   },
 };
 
@@ -136,7 +137,7 @@ export const HANDLING = {
 export const SURFACES = {
   asphalt: { grip: 1.0, rolling: 1.0, drag: 0, rumble: 0, name: 'Asphalt' },
   curb:    { grip: 0.92, rolling: 1.2, drag: 0, rumble: 1, name: 'Curb' },
-  grass:   { grip: 0.58, rolling: 4.0, drag: 0.6, rumble: 0.35, name: 'Grass' },
-  gravel:  { grip: 0.5, rolling: 9.0, drag: 1.6, rumble: 0.6, name: 'Gravel' },
+  grass:   { grip: 0.42, rolling: 4.0, drag: 0.6, rumble: 0.35, name: 'Grass' },
+  gravel:  { grip: 0.36, rolling: 9.0, drag: 1.6, rumble: 0.6, name: 'Gravel' },
 } as const;
 export type SurfaceId = keyof typeof SURFACES;
