@@ -10,14 +10,15 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 // ---------------------------------------------------------------- settings (saved on the phone)
 interface Settings {
   maxTilt: number; deadzone: number; smoothing: 'low' | 'medium' | 'high'; curve: number; haptics: boolean;
-  steerAtSpeed: number; power: number;   // car preferences (%), sent to the tablet
+  turnAtSpeed: number; power: number;   // car preferences (%), sent to the tablet
 }
 const defaults: Settings = {
   maxTilt: CONTROLLER.maxTiltDeg, deadzone: CONTROLLER.deadzoneDeg, smoothing: CONTROLLER.smoothing, curve: CONTROLLER.curve, haptics: CONTROLLER.haptics,
-  steerAtSpeed: Math.round(HANDLING.driver.steerAtSpeed * 100), power: Math.round(HANDLING.driver.power * 100),
+  turnAtSpeed: Math.round(HANDLING.driver.steerAtSpeed * 100), power: Math.round(HANDLING.driver.power * 100),
 };
 let settings: Settings = { ...defaults };
 try { settings = { ...defaults, ...JSON.parse(localStorage.getItem('tr-ctl') || '{}') }; } catch { /* ignore */ }
+delete (settings as Partial<Settings> & { steerAtSpeed?: number }).steerAtSpeed;   // older version's setting (different meaning)
 const save = () => { try { localStorage.setItem('tr-ctl', JSON.stringify(settings)); } catch { /* ignore */ } };
 
 const tilt = new Tilt(...CONTROLLER.smoothingPresets[settings.smoothing]);
@@ -161,7 +162,7 @@ function zeroTo100(pct: number): number {
   }
   return ZERO_TO_100[ZERO_TO_100.length - 1][1];
 }
-function sendCfg(): void { link.send({ t: 'cfg', steerAtSpeed: settings.steerAtSpeed / 100, power: settings.power / 100 }); }
+function sendCfg(): void { link.send({ t: 'cfg', steerAtSpeed: settings.turnAtSpeed / 100, power: settings.power / 100 }); }
 const spdIn = $<HTMLInputElement>('setSpd'), powIn = $<HTMLInputElement>('setPow');
 const maxIn = $<HTMLInputElement>('setMax'), dzIn = $<HTMLInputElement>('setDz'), curveIn = $<HTMLInputElement>('setCurve'), hapIn = $<HTMLInputElement>('setHap');
 function renderSettings(): void {
@@ -169,7 +170,7 @@ function renderSettings(): void {
   dzIn.value = String(settings.deadzone); $('setDzV').textContent = settings.deadzone.toFixed(1) + '°';
   curveIn.value = String(settings.curve); $('setCurveV').textContent = settings.curve <= 1.02 ? 'linear' : settings.curve.toFixed(2);
   hapIn.checked = settings.haptics;
-  spdIn.value = String(settings.steerAtSpeed); $('setSpdV').textContent = settings.steerAtSpeed + '%';
+  spdIn.value = String(settings.turnAtSpeed); $('setSpdV').textContent = settings.turnAtSpeed + '%';
   powIn.value = String(settings.power); $('setPowV').textContent = `${settings.power}% · 0–100 in ${zeroTo100(settings.power).toFixed(1)} s`;
   document.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.smooth === settings.smoothing)));
 }
@@ -177,7 +178,7 @@ maxIn.oninput = () => { settings.maxTilt = Number(maxIn.value); save(); renderSe
 dzIn.oninput = () => { settings.deadzone = Number(dzIn.value); save(); renderSettings(); };
 curveIn.oninput = () => { settings.curve = Number(curveIn.value); save(); renderSettings(); };
 hapIn.onchange = () => { settings.haptics = hapIn.checked; save(); };
-spdIn.oninput = () => { settings.steerAtSpeed = Number(spdIn.value); save(); renderSettings(); sendCfg(); };
+spdIn.oninput = () => { settings.turnAtSpeed = Number(spdIn.value); save(); renderSettings(); sendCfg(); };
 powIn.oninput = () => { settings.power = Number(powIn.value); save(); renderSettings(); sendCfg(); };
 document.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach(b => b.onclick = () => {
   settings.smoothing = b.dataset.smooth as Settings['smoothing'];

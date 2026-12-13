@@ -62,8 +62,7 @@ export const HANDLING = {
   steering: {
     maxAngleLowSpeed: 38,         // deg of front wheel angle at walking pace
     maxAngleHighSpeed: 2.5,       // deg floor at very high speed
-    /** Above walking pace, full steering asks for this share of the tyres' grip (1 = exactly the limit).
-     *  The lock shrinks with speed so that full tilt always means "turn as hard as the car can". */
+    /** Grip-limit lock: above walking pace, this share of the tyres' grip (1 = exactly the limit). */
     gripUse: 1.15,
     /** ...plus this many degrees for the front tyres' slip (front peak slip minus rear peak slip, plus a little). */
     slipMargin: 2.0,
@@ -73,36 +72,42 @@ export const HANDLING = {
     returnRate: 320,
     /** Lowest rate scale (keeps counter-steer quick at high speed). */
     minRateScale: 0.28,
-    /** Extra lock (deg at 100 km/h, fading in from 55 km/h and shrinking as 1/speed above 100) on top of the grip limit
-     *  at "Steering at speed" = 100%.
-     *  Steering past the grip limit does not just scrub the front: the rear lets go (see overSteer). */
-    extraLockAt100: 12,
+    /** Input curve: the turn follows tilt^inputCurve. 1 = linear; higher = gentle near centre, much harder near full tilt. */
+    inputCurve: 1.8,
   },
 
-  // ---------------------------------------------------------------- over the limit
-  /** Asking for more lock than the tyres can hold makes the car drift instead of pushing wide: too fast for a
-   *  corner costs speed and a sideways moment, not the ability to turn. */
-  overSteer: {
-    /** Lock demand / grip-limit lock where the drift is fully on (1 = at the limit, 2 = twice the lock). */
-    fullAt: 2.2,
-    /** Rear grip lost at full drift (sets how sideways the car gets). */
-    rearGripLoss: 0.2,
-    /** Extra turning force at full drift (in g): the car still makes the corner... */
-    extraTurn: 0.6,
-    /** ...but pays with this much drag per unit of extra turning force (speed scrubbed off in the slide). */
-    scrub: 0.55,
-    /** Share of the stability assist switched off at full drift. */
-    stabilityCut: 0.75,
-    /** How fast the drift builds and settles (1/s). */
-    rate: 3,
-    /** Below this speed (m/s) there is no drift help (the lock already covers it). */
-    minSpeed: 12,
+  // ---------------------------------------------------------------- arcade drift (steer where you point)
+  /** Full tilt can make (almost) any corner at any speed. When the turn asked for is tighter than the tyres can
+   *  hold, the car still turns that tight, but it slides sideways and scrubs off speed: being too fast for a
+   *  corner costs time, not the corner. */
+  drift: {
+    /** Tightest radius full tilt asks for at "Steering at speed" 100%: radiusAt0 + radiusPerMs · speed (m).
+     *  20 m at 150 km/h, 16 m at 100 km/h. Lower settings blend toward the tyres' own grip limit. */
+    radiusAt0: 8,
+    radiusPerMs: 0.3,
+    /** Turn asked / turn the tyres can hold, where the arcade takes full control (1 = right at the grip limit). */
+    fullAt: 1.5,
+    /** Sideways angle of the slide (deg), reached when asking for angleFullAt times the grip. */
+    maxAngle: 28,
+    angleFullAt: 3.5,
+    /** How quickly the nose (heading) and the path follow the request (1/s). */
+    yawResponse: 8,
+    pathResponse: 5,
+    /** Speed lost per unit of extra turning beyond the tyres' grip (0 = free, 1 = all of it). */
+    scrub: 0.35,
+    /** Rear grip lost in a full slide (lets the tail hang out instead of fighting the slide). */
+    rearGripLoss: 0.3,
+    /** How fast the slide builds and settles (1/s). */
+    rate: 4,
+    /** No arcade help below this speed (m/s); the normal lock already covers it. */
+    minSpeed: 8,
   },
 
   // ---------------------------------------------------------------- player preferences (set from the phone's settings)
   driver: {
-    /** 0..1: how much extra lock above the grip limit full tilt gives at speed (the phone's "Steering at speed"). */
-    steerAtSpeed: 0.5,
+    /** 0..1: how tight full tilt turns at speed (the phone's "Steering at speed"): 0 = the tyres' grip limit only,
+     *  1 = the drift radius above. */
+    steerAtSpeed: 0.8,
     /** 0.4..1: engine power share (the phone's "Acceleration"). */
     power: 0.7,
   },

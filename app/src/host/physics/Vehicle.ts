@@ -64,6 +64,8 @@ export class Vehicle {
   /** 0..1: how far the driver is steering past the grip limit (drives the over-the-limit drift). */
   overSteer = 0;
   private overSigned = 0;          // same, signed toward the steering side, smoothed so a flick passes through zero
+  private kReq = 0;                // curvature (1/m) the driver asks for
+  private overRatio = 0;           // that curvature / what the tyres can hold
   /** Engine power multiplier (damage). */
   powerScale = 1;
   /** Interpolation states (render between the last two physics steps). */
@@ -110,11 +112,18 @@ export class Vehicle {
     return Math.min(st.maxAngleLowSpeed, Math.max(st.maxAngleHighSpeed, geo + st.slipMargin));
   }
 
-  /** Lock at full input: the grip limit plus the player's "Steering at speed" extra (which makes the car drift). */
+  /** Lock (deg) at full input: the grip-limit lock, blended by "Steering at speed" toward the drift radius lock. */
   static steerLock(speed: number): number {
-    const fadeIn = Math.min(1, Math.max(0, (speed - 15) / 12));
-    const extra = H.steering.extraLockAt100 * Math.max(0, Math.min(1, H.driver.steerAtSpeed)) * fadeIn * Math.min(1, 27.8 / Math.max(5, speed));
-    return Math.min(H.steering.maxAngleLowSpeed, Vehicle.gripLock(speed) + extra);
+    const D = H.drift, st = H.steering;
+    const arc = Math.atan((H.frontAxle + H.rearAxle) / (D.radiusAt0 + D.radiusPerMs * Math.max(0, speed))) / DEG + st.slipMargin;
+    const g = Vehicle.gripLock(speed);
+    return Math.min(st.maxAngleLowSpeed, g + Math.max(0, arc - g) * Math.max(0, Math.min(1, H.driver.steerAtSpeed)));
+  }
+
+  /** Lateral acceleration (m/s²) the tyres hold steadily at a speed (downforce included). */
+  static gripAccel(speed: number): number {
+    const mu = Math.min(H.tires.gripFront, H.tires.gripRear) * (1 + H.aero.downforce * speed * speed / (H.mass * G));
+    return 0.9 * mu * G;
   }
 
   reset(spawn: { pos: THREE.Vector3; yaw: number }): void {
@@ -164,16 +173,21 @@ export class Vehicle {
     // ---------------------------------------------------------------- steering (speed sensitive, assisted)
     const st = H.steering;
     const maxLock = Vehicle.steerLock(this.speed);
-    let target = input.steer * maxLock;
-    // steering past the grip limit: the rear lets go (drift) instead of the front just scrubbing wide
-    const O = H.overSteer;
-    const demand = Math.abs(target) / Vehicle.gripLock(this.speed);
+    // input curve: small tilt turns gently, more tilt turns much harder
+    const shaped = Math.sign(input.steer) * Math.pow(Math.min(1, Math.abs(input.steer)), st.inputCurve);
+    let target = shaped * maxLock;
+    // the turn asked for vs the turn the tyres can hold; past it the arcade drift takes over (see the end of step)
+    const O = H.drift;
+    const vf = Math.max(1, this.forwardSpeed);
+    this.kReq = Math.tan(Math.max(0, Math.abs(target) - st.slipMargin) * DEG) / (H.frontAxle + H.rearAxle);
+    this.overRatio = this.kReq * vf * vf / Vehicle.gripAccel(vf);
     const speedIn = Math.min(1, Math.max(0, (this.forwardSpeed - O.minSpeed) / 6));
-    const overGoal = Math.min(1, Math.max(0, (demand - 1) / (O.fullAt - 1))) * speedIn;
+    const overGoal = Math.min(1, Math.max(0, (this.overRatio - 1) / (O.fullAt - 1))) * speedIn;
     this.overSigned += (overGoal * Math.sign(input.steer) - this.overSigned) * Math.min(1, O.rate * dt);
     this.overSteer = Math.abs(this.overSigned);
     if (this.forwardSpeed > 3 && Math.abs(this.bodySlip) > 2 * DEG) {
-      target += H.assists.countersteer * (this.bodySlip / DEG) * 0.9;
+      // (eased off in an arcade slide: there the player's request sets the turn)
+      target += H.assists.countersteer * (1 - this.overSteer) * (this.bodySlip / DEG) * 0.9;
       target = Math.max(-st.maxAngleLowSpeed, Math.min(st.maxAngleLowSpeed, target));
     }
     const cur = this.steerAngle / DEG;
@@ -313,23 +327,10 @@ export class Vehicle {
       body.applyImpulseAtPoint({ x: _p.x, y: _p.y, z: _p.z }, { x: _w.x, y: _w.y, z: _w.z }, true);
     }
 
-    // ---------------------------------------------------------------- over-the-limit drift turn (arcade)
-    // Past the grip limit the path still bends toward the steering side, paid for with speed (scrub drag).
     const grounded = this.wheels.filter(w => w.contact).length >= 3;
-    if (grounded && this.overSteer > 0.01 && this.forwardSpeed > O.minSpeed) {
-      _v.copy(_lin).addScaledVector(_up, -_lin.dot(_up));
-      const hv = _v.length();
-      if (hv > 1) {
-        _v.divideScalar(hv);
-        _r.crossVectors(_v, _up);
-        const f = O.extraTurn * this.overSigned * H.mass * G * dt;
-        _p.copy(_r).multiplyScalar(f).addScaledVector(_v, -Math.abs(f) * O.scrub);
-        body.applyImpulse({ x: _p.x, y: _p.y, z: _p.z }, true);
-      }
-    }
 
     // ---------------------------------------------------------------- stability assist (gently resists spins)
-    const stab = (H.assists.stability + (H.assists.stabilityHighSpeed - H.assists.stability) * hs) * (1 - O.stabilityCut * this.overSteer);
+    const stab = (H.assists.stability + (H.assists.stabilityHighSpeed - H.assists.stability) * hs) * (1 - this.overSteer);
     if (grounded && this.forwardSpeed > 5 && stab > 0) {
       const yaw = _ang.dot(_up);
       const expected = -this.forwardSpeed * Math.tan(this.steerAngle) / (H.frontAxle + H.rearAxle);
@@ -338,6 +339,42 @@ export class Vehicle {
         const torque = -stab * 4 * H.inertia[1] * excess;
         _p.copy(_up).multiplyScalar(torque * dt);
         body.applyTorqueImpulse({ x: _p.x, y: _p.y, z: _p.z }, true);
+      }
+    }
+
+    // ---------------------------------------------------------------- arcade drift: steer where you point
+    // When the turn asked for is tighter than the tyres can hold, the nose and the path still follow it: the nose
+    // swings to the requested yaw rate, the path trails it by the slide angle, and every bit of turning the tyres
+    // did not provide costs speed (scrub). Applied after all forces, on the velocities, so it wins over the tyres
+    // by its authority (0..1); a flick to the other side passes through zero authority (physics only).
+    if (grounded && this.overSteer > 0.01 && this.forwardSpeed > O.minSpeed && Math.sign(input.steer) === Math.sign(this.overSigned)) {
+      const lv2 = body.linvel(), av2 = body.angvel();          // include this step's tyre impulses
+      _p.set(lv2.x, lv2.y, lv2.z); _ang.set(av2.x, av2.y, av2.z);
+      const vUp = _p.dot(_up);
+      _v.copy(_p).addScaledVector(_up, -vUp);                   // velocity in the ground plane
+      const sp = _v.length();
+      if (sp > 1) {
+        const a = this.overSteer, side = Math.sign(this.overSigned);   // side +1 = turning right
+        // nose: yaw rate toward the requested curvature (positive yaw about up = left)
+        const yaw = _ang.dot(_up), yawD = -side * sp * this.kReq;
+        _ang.addScaledVector(_up, (yawD - yaw) * Math.min(1, O.yawResponse * dt) * a);
+        // path: aim the velocity at the nose turned out by the slide angle
+        const beta = side * O.maxAngle * DEG * Math.min(1, Math.max(0, (this.overRatio - 1) / (O.angleFullAt - 1)));
+        _f.copy(_fwd).addScaledVector(_up, -_fwd.dot(_up)).normalize().applyAxisAngle(_up, beta);
+        _w.copy(_v).divideScalar(sp);
+        const err = Math.atan2(_r.crossVectors(_w, _f).dot(_up), _w.dot(_f));
+        // what the tyres turned the path this step
+        _w.copy(_lin).addScaledVector(_up, -_lin.dot(_up));
+        const tyreRot = _w.lengthSq() > 1 ? Math.atan2(_r.crossVectors(_w, _v).dot(_up), _w.dot(_v)) : 0;
+        const wantRot = (yawD + O.pathResponse * err) * dt;
+        let extra = (wantRot - tyreRot) * a;
+        extra = Math.max(-0.05, Math.min(0.05, extra));
+        _v.applyAxisAngle(_up, extra);
+        // scrub: turning the tyres didn't provide costs speed
+        _v.multiplyScalar(Math.max(0, 1 - O.scrub * Math.abs(extra)));
+        _p.copy(_v).addScaledVector(_up, vUp);
+        body.setLinvel({ x: _p.x, y: _p.y, z: _p.z }, true);
+        body.setAngvel({ x: _ang.x, y: _ang.y, z: _ang.z }, true);
       }
     }
 
