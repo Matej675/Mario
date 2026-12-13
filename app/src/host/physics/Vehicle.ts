@@ -93,6 +93,20 @@ export class Vehicle {
     this.reset(spawn);
   }
 
+  /**
+   * Front-wheel angle (deg) at full steering input for a speed (m/s). Above walking pace it is the angle that
+   * holds the car's tightest steady corner: the geometric angle for its top cornering force (wheelbase / radius)
+   * plus a small margin for the front tyres' extra slip. More lock than that only scrubs the front or, with
+   * tilt steering, swings the rear out; less and the car can't use its grip.
+   */
+  static steerLock(speed: number): number {
+    const st = H.steering;
+    const v = Math.max(1, speed);
+    const mu = Math.min(H.tires.gripFront, H.tires.gripRear) * (1 + H.aero.downforce * v * v / (H.mass * G));   // downforce adds grip
+    const geo = Math.atan((H.frontAxle + H.rearAxle) * mu * G * st.gripUse / (v * v)) / DEG;
+    return Math.min(st.maxAngleLowSpeed, Math.max(st.maxAngleHighSpeed, geo + st.slipMargin));
+  }
+
   reset(spawn: { pos: THREE.Vector3; yaw: number }): void {
     _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spawn.yaw);
     this.body.setTranslation({ x: spawn.pos.x, y: spawn.pos.y, z: spawn.pos.z }, true);
@@ -139,14 +153,16 @@ export class Vehicle {
 
     // ---------------------------------------------------------------- steering (speed sensitive, assisted)
     const st = H.steering;
-    const maxLock = Math.max(st.maxAngleHighSpeed, st.maxAngleLowSpeed * st.halfAngleSpeed / (st.halfAngleSpeed + this.speed));
+    const maxLock = Vehicle.steerLock(this.speed);
     let target = input.steer * maxLock;
     if (this.forwardSpeed > 3 && Math.abs(this.bodySlip) > 2 * DEG) {
       target += H.assists.countersteer * (this.bodySlip / DEG) * 0.9;
       target = Math.max(-st.maxAngleLowSpeed, Math.min(st.maxAngleLowSpeed, target));
     }
     const cur = this.steerAngle / DEG;
-    const rate = (Math.abs(target) < Math.abs(cur) ? st.returnRate : st.rate) * dt;
+    // the wheels take the same time to reach full lock at any speed, so small locks at speed are not twitchy
+    const scale = Math.max(st.minRateScale, maxLock / st.maxAngleLowSpeed);
+    const rate = (Math.abs(target) < Math.abs(cur) ? st.returnRate : st.rate) * scale * dt;
     this.steerAngle = (cur + Math.max(-rate, Math.min(rate, target - cur))) * DEG;
 
     // ---------------------------------------------------------------- suspension rays
@@ -188,7 +204,7 @@ export class Vehicle {
 
     // ---------------------------------------------------------------- tyres
     // assists blend from their low-speed to their high-speed strength (loose for drifting, calm on fast straights)
-    const hs = Math.min(1, Math.max(0, (this.speed - 12) / 23));
+    const hs = Math.min(1, Math.max(0, (this.speed - H.assists.blendFrom) / (H.assists.blendTo - H.assists.blendFrom)));
     const tc = H.assists.tractionControl + (H.assists.tractionControlHighSpeed - H.assists.tractionControl) * hs;
     const nominal = H.mass * G / 4;
     const massShare = H.mass / 4;

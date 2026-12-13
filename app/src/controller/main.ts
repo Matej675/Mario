@@ -93,28 +93,40 @@ link.onMessage = m => {
 function vibrate(p: number | number[]): void { if (settings.haptics) { try { navigator.vibrate?.(p); } catch { /* iOS has no vibration API */ } } }
 
 // ---------------------------------------------------------------- pedals: press anywhere, like a real pedal
+// A pedal counts as held from pointerdown until that finger's pointerup / pointercancel, nothing else.
+// The tilting pad inside never receives touches (pointer-events: none), so the browser's implicit capture
+// stays on the pedal itself: moving capture between elements fires a bubbling "lostpointercapture" that
+// used to release the pedal while the thumb was still on it.
 interface Pedal { el: HTMLElement; pointers: Set<number>; value: number; pressMs: number; onChange: (v: number) => void; }
 const pedals: Pedal[] = [];
 function pedal(el: HTMLElement, pressMs: number, onChange: (v: number) => void): void {
   const p: Pedal = { el, pointers: new Set(), value: 0, pressMs, onChange };
   pedals.push(p);
   el.addEventListener('pointerdown', e => {
-    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     if (!p.pointers.size) vibrate(8);
     p.pointers.add(e.pointerId); el.classList.add('on');
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(ev, e => {
-    if (p.pointers.delete(e.pointerId) && !p.pointers.size) el.classList.remove('on');
-  });
+  const release = (e: PointerEvent) => { if (p.pointers.delete(e.pointerId) && !p.pointers.size) el.classList.remove('on'); };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  // only the pedal's own capture ending counts (not a child's), and only if the finger is really gone
+  el.addEventListener('lostpointercapture', e => { if (e.target === el && !(e.buttons & 1)) release(e); });
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
+// safety net: a finger lifted anywhere releases whatever pedal it was holding
+for (const ev of ['pointerup', 'pointercancel'] as const) addEventListener(ev, e => {
+  for (const p of pedals) if (p.pointers.delete(e.pointerId) && !p.pointers.size) p.el.classList.remove('on');
+}, true);
 let lastPedalT = performance.now();
 function updatePedals(now: number): void {
   const dt = Math.min(100, now - lastPedalT); lastPedalT = now;
   for (const p of pedals) {
     const target = p.pointers.size ? 1 : 0;
-    const step = dt / (target > p.value ? p.pressMs : CONTROLLER.pedalReleaseMs);
-    const v = target > p.value ? Math.min(1, p.value + step) : Math.max(0, p.value - step);
+    // ramp toward the target and stop there (a held pedal must stay exactly at 1, not dip and recover)
+    const v = target > p.value ? Math.min(target, p.value + dt / p.pressMs)
+      : target < p.value ? Math.max(target, p.value - dt / CONTROLLER.pedalReleaseMs) : p.value;
     if (v !== p.value) { p.value = v; p.el.style.setProperty('--p', v.toFixed(3)); }
     p.onChange(p.value);
   }

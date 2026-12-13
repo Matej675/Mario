@@ -8,7 +8,7 @@ import { Effects } from '../render/Effects';
 import { Assets } from '../assets/Assets';
 import { Damage, type DamageMode } from '../physics/Damage';
 import { DAMAGE } from '../../config/damage';
-import { ChaseCamera } from '../camera/ChaseCamera';
+import { ChaseCamera, CAM_ORDER, type CamMode } from '../camera/ChaseCamera';
 import { Vehicle, type DriverInput } from '../physics/Vehicle';
 import { buildTestPad, type Track } from '../track/TestPad';
 import { Circuit } from '../track/Circuit';
@@ -78,7 +78,9 @@ export class Game {
     this.effects = new Effects(this.r.scene);
     this.damage = new Damage(this.vehicle);
     try { const m = localStorage.getItem('tr-dmg'); if (m === 'off' || m === 'visual' || m === 'full') this.damage.mode = m; } catch { /* ignore */ }
-    this.cam = new ChaseCamera(this.r.camera);
+    this.cam = new ChaseCamera(this.r.camera, (c, at) => at === 'cockpit' ? this.car.placeCockpitCamera(c) : this.car.placeHoodCamera(c));
+    this.cam.onInside = inside => this.car.setInterior(inside);
+    try { const m = localStorage.getItem('tr-cam') as CamMode | null; this.cam.set(m && CAM_ORDER.includes(m) ? m : 'chase'); } catch { this.cam.set('chase'); }
     this.r.renderer.compile(this.r.scene, this.r.camera);
 
     this.link.onState = s => this.onLinkState(s);
@@ -113,7 +115,7 @@ export class Game {
     this.audio.unlock();
     if (code === 'KeyF') this.ui.toggleFps();
     else if (code === 'KeyT') this.ui.toggleTelemetry();
-    else if (code === 'KeyC') this.cam.toggle();
+    else if (code === 'KeyC') this.nextCamera();
     else if (code === 'KeyR') this.resetCar();
     else if (code === 'KeyM') this.audio.setMuted(!this.audio.muted);
     else if (code === 'KeyP' || code === 'Escape') this.togglePause();
@@ -153,6 +155,11 @@ export class Game {
     this.ui.toast(repaired ? 'Car reset and repaired' : 'Car reset');
   }
 
+  private nextCamera(): void {
+    this.ui.toast(this.cam.next());
+    try { localStorage.setItem('tr-cam', this.cam.mode); } catch { /* ignore */ }
+  }
+
   private repair(): void { this.damage.repair(); this.car.repair(); this.car.deformer.dented = false; }
 
   private onLinkState(s: LinkState): void {
@@ -168,7 +175,7 @@ export class Game {
   private onPhone(m: PhoneToHost): void {
     if (m.t === 'pause') { if (this.mode === 'lobby') this.drive(); else this.togglePause(); }
     else if (m.t === 'reset') this.resetCar();
-    else if (m.t === 'cam') this.cam.toggle();
+    else if (m.t === 'cam') this.nextCamera();
   }
 
   // ---------------------------------------------------------------- frame
@@ -211,6 +218,7 @@ export class Game {
 
     // render
     const alpha = this.mode === 'paused' ? 1 : this.acc / STEP;
+    this.car.steerInput = this.mode === 'drive' ? this.input.steer : 0;   // the cockpit wheel shows what the player asks for
     this.car.update(this.vehicle, alpha, this.mode === 'paused' ? 0 : dt);
     this.carPos.copy(this.car.group.position); this.carQuat.copy(this.car.group.quaternion);
     const lv = this.vehicle.body.linvel(), av = this.vehicle.body.angvel();
@@ -222,7 +230,8 @@ export class Game {
       this.r.camera.lookAt(this.carPos.x, this.carPos.y + 0.3, this.carPos.z);
     } else {
       const offroad = this.offroadAmount();
-      const shake = Math.max(0, (this.vehicle.speed - 35) / 45) + offroad * Math.min(1, this.vehicle.speed / 15) * 0.8;
+      // fine shake from ~65 km/h, growing with speed; rough ground adds more
+      const shake = Math.min(1.3, Math.max(0, (this.vehicle.speed - 18) / 45)) + offroad * Math.min(1, this.vehicle.speed / 15) * 0.8;
       this.cam.update(dt, this.carPos, this.carQuat, this.vel, av.y, this.mode === 'paused' ? 0 : shake);
     }
     this.track.update(this.r.camera.position);

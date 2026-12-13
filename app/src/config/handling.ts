@@ -36,50 +36,60 @@ export const HANDLING = {
   // ---------------------------------------------------------------- tires
   tires: {
     /** Grip multiplier on top of the surface grip. ~1.0 = road tyre, 1.3+ = slick. */
-    gripFront: 1.16,
-    gripRear: 1.15,
-    /** Slip angle (deg) where lateral grip peaks. Smaller = sharper, more responsive. */
-    peakSlipFront: 7.5,
-    peakSlipRear: 6.5,
+    gripFront: 1.25,
+    gripRear: 1.32,
+    /** Slip angle (deg) where lateral grip peaks. Smaller = sharper, more responsive. The rear peaking later
+     *  than the front makes the car stable: it pushes wide at the limit rather than spinning. */
+    peakSlipFront: 7,
+    peakSlipRear: 8.5,
     /** How much grip is left once fully sliding, as a fraction of peak (lower = snappier drift). */
     slideGripFront: 0.85,
-    slideGripRear: 0.74,
+    slideGripRear: 0.8,
     /** How quickly grip falls away after the peak (higher = falls off sooner). */
     falloffFront: 0.5,
-    falloffRear: 0.75,
+    falloffRear: 0.55,
     /** Grip per kg drops as load rises (real tyres do this). 0 = off. */
     loadSensitivity: 0.12,
     /** When a wheel spins or locks, longitudinal force drops to this fraction of peak. */
     longSlideGrip: 0.82,
     /** Lateral grip left on a spinning/locked wheel (makes power-oversteer and lock-up understeer). */
-    lateralWhileSpinning: 0.32,
+    lateralWhileSpinning: 0.28,
     rollingResistance: 0.012,     // fraction of wheel load
   },
 
   // ---------------------------------------------------------------- steering
   steering: {
     maxAngleLowSpeed: 38,         // deg of front wheel angle at walking pace
-    maxAngleHighSpeed: 8,       // deg floor at very high speed
-    /** Speed (m/s) where the lock has dropped to half. Lower = calmer at speed. */
-    halfAngleSpeed: 22,
-    /** How fast the front wheels turn toward the requested angle (deg/s). */
-    rate: 260,
-    returnRate: 340,
+    maxAngleHighSpeed: 2.5,       // deg floor at very high speed
+    /** Above walking pace, full steering asks for this share of the tyres' grip (1 = exactly the limit).
+     *  The lock shrinks with speed so that full tilt always means "turn as hard as the car can". */
+    gripUse: 1.05,
+    /** ...plus this many degrees for the front tyres' slip (front peak slip minus rear peak slip, plus a little). */
+    slipMargin: 2.0,
+    /** How fast the front wheels turn toward the requested angle (deg/s at full low-speed lock). At speed the
+     *  rate shrinks with the lock, so going from centre to full lock always takes about the same time. */
+    rate: 240,
+    returnRate: 320,
+    /** Lowest rate scale (keeps counter-steer quick at high speed). */
+    minRateScale: 0.28,
   },
 
   // ---------------------------------------------------------------- driver assists (help with tilt steering)
   assists: {
     /** Automatic counter-steer when the rear slides. 0 = off, 1 = strong. */
-    countersteer: 0.55,
-    /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. At low speed / above ~125 km/h. */
-    stability: 0.3,
-    stabilityHighSpeed: 0.55,
-    /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner.
-     *  Blends from the low-speed value (below ~45 km/h) to the high-speed one (above ~125 km/h). */
-    tractionControl: 0.3,
-    tractionControlHighSpeed: 0.9,
+    countersteer: 0.6,
+    /** Gently damps spins (yaw rate beyond what the steering asks for). 0 = off. */
+    stability: 0.25,
+    stabilityHighSpeed: 0.8,
+    /** Traction control: 0 = off (easy power slides), 1 = keeps enough rear grip to hold the corner. */
+    tractionControl: 0.1,
+    tractionControlHighSpeed: 0.95,
+    /** The assists above blend from their low-speed value (below blendFrom, m/s) to the high-speed one (above blendTo).
+     *  Below ~60 km/h the car slides when provoked; from ~100 km/h it is planted. */
+    blendFrom: 16,
+    blendTo: 27,
     /** ABS: 0 = off (wheels can lock), 1 = never locks and keeps steering grip while braking in a turn. */
-    abs: 0.72,
+    abs: 0.85,
   },
 
   // ---------------------------------------------------------------- engine & gearbox (rear-wheel drive)
@@ -118,7 +128,7 @@ export const HANDLING = {
   aero: {
     drag: 0.40,                   // 0.5·rho·Cd·A  (N per (m/s)²)
     downforce: 0.9,               // 0.5·rho·Cl·A
-    downforceFrontShare: 0.35,   // rear-biased: the car gets calmer the faster it goes
+    downforceFrontShare: 0.42,   // rear-biased: the car gets calmer the faster it goes
   },
 };
 

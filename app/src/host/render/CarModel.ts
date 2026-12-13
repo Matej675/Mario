@@ -39,6 +39,8 @@ export class CarModel {
   private readonly _q = new THREE.Quaternion();
   /** Steering input -1..1 shown on the cockpit wheel (set by the game; falls back to the front-wheel angle). */
   steerInput: number | null = null;
+  private readonly glass: THREE.MeshStandardMaterial[] = [];
+  private interiorMats?: Map<THREE.MeshStandardMaterial, number>;
 
   static async load(assets: Assets, url = 'models/car.glb'): Promise<CarModel> {
     const gltf = await assets.model(url);
@@ -140,6 +142,20 @@ export class CarModel {
           }
           if (Array.isArray(mesh.material)) mesh.material[i] = m; else mesh.material = m;
         }
+        if (m.name === 'Glass') {
+          // transmission needs an extra scene pass; a tinted, reflective transparent surface reads the same in
+          // motion. Every mesh that shares the source glass gets the same replacement.
+          let g = this.converted.get(m) as THREE.MeshStandardMaterial | undefined;
+          if (!g && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial && this.glass.includes(m as THREE.MeshStandardMaterial)) g = m as THREE.MeshStandardMaterial;
+          if (!g) {
+            g = new THREE.MeshStandardMaterial({ name: 'Glass', color: '#0c1116', metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.62,
+              envMapIntensity: 0.75, depthWrite: false });
+            this.converted.set(m, g); this.glass.push(g);
+          }
+          if (Array.isArray(mesh.material)) mesh.material[i] = g; else mesh.material = g;
+          mesh.renderOrder = 2;
+          return;
+        }
         if (done.has(m)) return; done.add(m);
         const name = m.name;
         // the source's emissive logo texture was stripped; its factor must go too or the part glows white
@@ -155,12 +171,6 @@ export class CarModel {
           const p = m as THREE.MeshStandardMaterial;
           // gloss black accents: keep them reading black from above (a mirror-like black just shows the sky)
           p.color.setScalar(0.02); p.metalness = 0.3; p.roughness = 0.4; p.envMapIntensity = 0.7;
-        } else if (name === 'Glass') {
-          // transmission needs an extra scene pass; a tinted, reflective transparent surface reads the same in motion
-          const g = new THREE.MeshStandardMaterial({ name, color: '#0c1116', metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.62,
-            envMapIntensity: 0.75, depthWrite: false });
-          if (Array.isArray(mesh.material)) mesh.material[i] = g; else mesh.material = g;
-          mesh.renderOrder = 2;
         } else if (name === 'Mechanical') {
           const k = m as THREE.MeshStandardMaterial; k.metalnessMap = null; k.roughnessMap = null; k.metalness = 0.6; k.roughness = 0.65; k.needsUpdate = true;
         } else if (name === 'Mirror') {
@@ -198,16 +208,43 @@ export class CarModel {
   }
 
   /** Driver's eye in model space (central seat, behind the wheel). */
-  static readonly EYE = new THREE.Vector3(0, 0.93, 0.56);
+  static readonly EYE = new THREE.Vector3(0, 0.99, 0.60);
+  /** Hood camera in model space: just ahead of the windscreen, above the bonnet. */
+  static readonly HOOD = new THREE.Vector3(0, 0.95, 1.78);
   private readonly _eye = new THREE.Vector3();
   /** First-person camera: at the driver's eye, moving with the shell (soft body included). */
-  placeCockpitCamera(cam: THREE.PerspectiveCamera, pitchDeg = -7): void {
+  placeCockpitCamera(cam: THREE.PerspectiveCamera, pitchDeg = -6): void { this.placeOnBody(cam, CarModel.EYE, pitchDeg); }
+  /** Bonnet camera, moving with the shell. */
+  placeHoodCamera(cam: THREE.PerspectiveCamera, pitchDeg = -3): void { this.placeOnBody(cam, CarModel.HOOD, pitchDeg); }
+
+  private placeOnBody(cam: THREE.PerspectiveCamera, point: THREE.Vector3, pitchDeg: number): void {
     this.model.updateWorldMatrix(true, false);
-    this._eye.copy(CarModel.EYE).applyMatrix4(this.model.matrixWorld);
+    this._eye.copy(point).applyMatrix4(this.model.matrixWorld);
     cam.position.copy(this._eye);
     this.body.getWorldQuaternion(cam.quaternion);
     cam.quaternion.multiply(this._q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitchDeg * Math.PI / 180));
     cam.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+  }
+
+  /**
+   * Inside view: the windscreen is seen from behind at a grazing angle, where the tinted glass would darken
+   * the whole road, so it is made nearly clear.
+   */
+  setInterior(inside: boolean): void {
+    for (const g of this.glass) { g.opacity = inside ? 0.12 : 0.62; }
+    // the cabin sits in the body's shadow; from inside, lift its ambient light so the wheel and dash read
+    if (!this.interiorMats) {
+      const set = new Map<THREE.MeshStandardMaterial, number>();
+      this.model.traverse(o => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (!(o as THREE.Mesh).isMesh || !m?.isMeshStandardMaterial || this.glass.includes(m) || set.has(m)) return;
+        let inCabin = false;
+        for (let a: THREE.Object3D | null = o; a && a !== this.model; a = a.parent) if (/^Interior/.test(a.name)) { inCabin = true; break; }
+        if (inCabin) set.set(m, m.envMapIntensity);
+      });
+      this.interiorMats = set;
+    }
+    for (const [m, base] of this.interiorMats) m.envMapIntensity = inside ? base * 3 : base;
   }
 
   /** Paint colour (base layer under the clear coat). */
