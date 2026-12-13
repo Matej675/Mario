@@ -73,6 +73,38 @@ export const HANDLING = {
     returnRate: 320,
     /** Lowest rate scale (keeps counter-steer quick at high speed). */
     minRateScale: 0.28,
+    /** Extra lock (deg at 100 km/h, fading in from 55 km/h and shrinking as 1/speed above 100) on top of the grip limit
+     *  at "Steering at speed" = 100%.
+     *  Steering past the grip limit does not just scrub the front: the rear lets go (see overSteer). */
+    extraLockAt100: 12,
+  },
+
+  // ---------------------------------------------------------------- over the limit
+  /** Asking for more lock than the tyres can hold makes the car drift instead of pushing wide: too fast for a
+   *  corner costs speed and a sideways moment, not the ability to turn. */
+  overSteer: {
+    /** Lock demand / grip-limit lock where the drift is fully on (1 = at the limit, 2 = twice the lock). */
+    fullAt: 2.2,
+    /** Rear grip lost at full drift (sets how sideways the car gets). */
+    rearGripLoss: 0.2,
+    /** Extra turning force at full drift (in g): the car still makes the corner... */
+    extraTurn: 0.6,
+    /** ...but pays with this much drag per unit of extra turning force (speed scrubbed off in the slide). */
+    scrub: 0.55,
+    /** Share of the stability assist switched off at full drift. */
+    stabilityCut: 0.75,
+    /** How fast the drift builds and settles (1/s). */
+    rate: 3,
+    /** Below this speed (m/s) there is no drift help (the lock already covers it). */
+    minSpeed: 12,
+  },
+
+  // ---------------------------------------------------------------- player preferences (set from the phone's settings)
+  driver: {
+    /** 0..1: how much extra lock above the grip limit full tilt gives at speed (the phone's "Steering at speed"). */
+    steerAtSpeed: 0.5,
+    /** 0.4..1: engine power share (the phone's "Acceleration"). */
+    power: 0.7,
   },
 
   // ---------------------------------------------------------------- driver assists (help with tilt steering)

@@ -75,6 +75,7 @@ export type PhoneToHost =
   | { t: 'pause' }
   | { t: 'reset' }
   | { t: 'cam' }
+  | { t: 'cfg'; steerAtSpeed: number; power: number }   // car preferences from the phone's settings (0..1)
   | { t: 'pong'; id: number };
 
 export type HostToPhone =

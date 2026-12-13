@@ -1,5 +1,6 @@
 import '../styles/controller.css';
 import { CONTROLLER } from '../config/controller';
+import { HANDLING } from '../config/handling';
 import { normaliseCode } from '../shared/protocol';
 import { PhoneLink, type PhoneLinkState } from './link';
 import { Tilt } from './tilt';
@@ -7,8 +8,14 @@ import { Tilt } from './tilt';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------------------------------------------------------------- settings (saved on the phone)
-interface Settings { maxTilt: number; deadzone: number; smoothing: 'low' | 'medium' | 'high'; curve: number; haptics: boolean; }
-const defaults: Settings = { maxTilt: CONTROLLER.maxTiltDeg, deadzone: CONTROLLER.deadzoneDeg, smoothing: CONTROLLER.smoothing, curve: CONTROLLER.curve, haptics: CONTROLLER.haptics };
+interface Settings {
+  maxTilt: number; deadzone: number; smoothing: 'low' | 'medium' | 'high'; curve: number; haptics: boolean;
+  steerAtSpeed: number; power: number;   // car preferences (%), sent to the tablet
+}
+const defaults: Settings = {
+  maxTilt: CONTROLLER.maxTiltDeg, deadzone: CONTROLLER.deadzoneDeg, smoothing: CONTROLLER.smoothing, curve: CONTROLLER.curve, haptics: CONTROLLER.haptics,
+  steerAtSpeed: Math.round(HANDLING.driver.steerAtSpeed * 100), power: Math.round(HANDLING.driver.power * 100),
+};
 let settings: Settings = { ...defaults };
 try { settings = { ...defaults, ...JSON.parse(localStorage.getItem('tr-ctl') || '{}') }; } catch { /* ignore */ }
 const save = () => { try { localStorage.setItem('tr-ctl', JSON.stringify(settings)); } catch { /* ignore */ } };
@@ -74,7 +81,7 @@ async function keepAwake(): Promise<void> {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && link.state !== 'idle') void keepAwake(); });
 
 link.onState = (s: PhoneLinkState) => {
-  if (s === 'connected') { $('join').hidden = true; $('drive').hidden = false; vibrate(40); }
+  if (s === 'connected') { $('join').hidden = true; $('drive').hidden = false; vibrate(40); sendCfg(); }
   if (s === 'failed') { $('joinMsg').textContent = link.error; $('joinMsg').className = 'msg bad'; $('join').hidden = false; $('drive').hidden = true; }
   $('reconnect').hidden = s !== 'reconnecting';
   $('dot').dataset.s = s;
@@ -145,23 +152,38 @@ $('setBtn').onclick = () => { $('sheet').hidden = false; };
 $('sheetClose').onclick = () => { $('sheet').hidden = true; };
 
 // settings sheet
+/** Measured 0-100 km/h times (s) at each engine power share, for the Acceleration label. */
+const ZERO_TO_100: [number, number][] = [[40, 8.7], [55, 6.2], [70, 4.9], [85, 4.1], [100, 3.5]];
+function zeroTo100(pct: number): number {
+  for (let i = 1; i < ZERO_TO_100.length; i++) {
+    const [a, ta] = ZERO_TO_100[i - 1], [b, tb] = ZERO_TO_100[i];
+    if (pct <= b) return ta + (tb - ta) * Math.max(0, (pct - a) / (b - a));
+  }
+  return ZERO_TO_100[ZERO_TO_100.length - 1][1];
+}
+function sendCfg(): void { link.send({ t: 'cfg', steerAtSpeed: settings.steerAtSpeed / 100, power: settings.power / 100 }); }
+const spdIn = $<HTMLInputElement>('setSpd'), powIn = $<HTMLInputElement>('setPow');
 const maxIn = $<HTMLInputElement>('setMax'), dzIn = $<HTMLInputElement>('setDz'), curveIn = $<HTMLInputElement>('setCurve'), hapIn = $<HTMLInputElement>('setHap');
 function renderSettings(): void {
   maxIn.value = String(settings.maxTilt); $('setMaxV').textContent = settings.maxTilt + '°';
   dzIn.value = String(settings.deadzone); $('setDzV').textContent = settings.deadzone.toFixed(1) + '°';
   curveIn.value = String(settings.curve); $('setCurveV').textContent = settings.curve <= 1.02 ? 'linear' : settings.curve.toFixed(2);
   hapIn.checked = settings.haptics;
+  spdIn.value = String(settings.steerAtSpeed); $('setSpdV').textContent = settings.steerAtSpeed + '%';
+  powIn.value = String(settings.power); $('setPowV').textContent = `${settings.power}% · 0–100 in ${zeroTo100(settings.power).toFixed(1)} s`;
   document.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.smooth === settings.smoothing)));
 }
 maxIn.oninput = () => { settings.maxTilt = Number(maxIn.value); save(); renderSettings(); };
 dzIn.oninput = () => { settings.deadzone = Number(dzIn.value); save(); renderSettings(); };
 curveIn.oninput = () => { settings.curve = Number(curveIn.value); save(); renderSettings(); };
 hapIn.onchange = () => { settings.haptics = hapIn.checked; save(); };
+spdIn.oninput = () => { settings.steerAtSpeed = Number(spdIn.value); save(); renderSettings(); sendCfg(); };
+powIn.oninput = () => { settings.power = Number(powIn.value); save(); renderSettings(); sendCfg(); };
 document.querySelectorAll<HTMLButtonElement>('[data-smooth]').forEach(b => b.onclick = () => {
   settings.smoothing = b.dataset.smooth as Settings['smoothing'];
   tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings();
 });
-$('setReset').onclick = () => { settings = { ...defaults }; tilt.resetCenter(); tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings(); };
+$('setReset').onclick = () => { settings = { ...defaults }; tilt.resetCenter(); tilt.setSmoothing(...CONTROLLER.smoothingPresets[settings.smoothing]); save(); renderSettings(); sendCfg(); };
 renderSettings();
 
 // ---------------------------------------------------------------- steering indicator + input loop

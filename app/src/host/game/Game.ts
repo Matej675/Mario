@@ -176,6 +176,11 @@ export class Game {
     if (m.t === 'pause') { if (this.mode === 'lobby') this.drive(); else this.togglePause(); }
     else if (m.t === 'reset') this.resetCar();
     else if (m.t === 'cam') this.nextCamera();
+    else if (m.t === 'cfg') {
+      const num = (x: unknown, lo: number, hi: number, d: number) => typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d;
+      HANDLING.driver.steerAtSpeed = num(m.steerAtSpeed, 0, 1, HANDLING.driver.steerAtSpeed);
+      HANDLING.driver.power = num(m.power, 0.4, 1, HANDLING.driver.power);
+    }
   }
 
   // ---------------------------------------------------------------- frame

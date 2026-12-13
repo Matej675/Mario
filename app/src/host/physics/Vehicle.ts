@@ -61,6 +61,9 @@ export class Vehicle {
   forwardSpeed = 0;
   bodySlip = 0;                 // rad, angle between heading and travel direction
   upsideDownTime = 0;
+  /** 0..1: how far the driver is steering past the grip limit (drives the over-the-limit drift). */
+  overSteer = 0;
+  private overSigned = 0;          // same, signed toward the steering side, smoothed so a flick passes through zero
   /** Engine power multiplier (damage). */
   powerScale = 1;
   /** Interpolation states (render between the last two physics steps). */
@@ -99,12 +102,19 @@ export class Vehicle {
    * plus a small margin for the front tyres' extra slip. More lock than that only scrubs the front or, with
    * tilt steering, swings the rear out; less and the car can't use its grip.
    */
-  static steerLock(speed: number): number {
+  static gripLock(speed: number): number {
     const st = H.steering;
     const v = Math.max(1, speed);
     const mu = Math.min(H.tires.gripFront, H.tires.gripRear) * (1 + H.aero.downforce * v * v / (H.mass * G));   // downforce adds grip
     const geo = Math.atan((H.frontAxle + H.rearAxle) * mu * G * st.gripUse / (v * v)) / DEG;
     return Math.min(st.maxAngleLowSpeed, Math.max(st.maxAngleHighSpeed, geo + st.slipMargin));
+  }
+
+  /** Lock at full input: the grip limit plus the player's "Steering at speed" extra (which makes the car drift). */
+  static steerLock(speed: number): number {
+    const fadeIn = Math.min(1, Math.max(0, (speed - 15) / 12));
+    const extra = H.steering.extraLockAt100 * Math.max(0, Math.min(1, H.driver.steerAtSpeed)) * fadeIn * Math.min(1, 27.8 / Math.max(5, speed));
+    return Math.min(H.steering.maxAngleLowSpeed, Vehicle.gripLock(speed) + extra);
   }
 
   reset(spawn: { pos: THREE.Vector3; yaw: number }): void {
@@ -114,7 +124,7 @@ export class Vehicle {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.drivetrain.reset();
-    this.steerAngle = 0; this.upsideDownTime = 0;
+    this.steerAngle = 0; this.upsideDownTime = 0; this.overSteer = this.overSigned = 0;
     for (const w of this.wheels) { w.compression = w.prevCompression = 0; w.omega = 0; w.slide = 0; }
     this.capture(); this.prevPos.copy(this.currPos); this.prevQuat.copy(this.currQuat);
   }
@@ -149,12 +159,19 @@ export class Vehicle {
     const wheelOmega = rear.reduce((s, w) => s + w.omega, 0) / rear.length;
     const groundOmega = this.forwardSpeed / H.wheelRadius;
     this.driveTorque = this.drivetrain.update(this.throttle, this.brake, rear.some(w => w.contact) ? groundOmega : wheelOmega,
-      rear.some(w => w.spinning), dt) * this.powerScale;
+      rear.some(w => w.spinning), dt) * this.powerScale * Math.max(0.3, Math.min(1, H.driver.power));
 
     // ---------------------------------------------------------------- steering (speed sensitive, assisted)
     const st = H.steering;
     const maxLock = Vehicle.steerLock(this.speed);
     let target = input.steer * maxLock;
+    // steering past the grip limit: the rear lets go (drift) instead of the front just scrubbing wide
+    const O = H.overSteer;
+    const demand = Math.abs(target) / Vehicle.gripLock(this.speed);
+    const speedIn = Math.min(1, Math.max(0, (this.forwardSpeed - O.minSpeed) / 6));
+    const overGoal = Math.min(1, Math.max(0, (demand - 1) / (O.fullAt - 1))) * speedIn;
+    this.overSigned += (overGoal * Math.sign(input.steer) - this.overSigned) * Math.min(1, O.rate * dt);
+    this.overSteer = Math.abs(this.overSigned);
     if (this.forwardSpeed > 3 && Math.abs(this.bodySlip) > 2 * DEG) {
       target += H.assists.countersteer * (this.bodySlip / DEG) * 0.9;
       target = Math.max(-st.maxAngleLowSpeed, Math.min(st.maxAngleLowSpeed, target));
@@ -219,7 +236,7 @@ export class Vehicle {
       }
       const fz = Math.max(0, w.load);
       const surf = SURFACES[w.surface];
-      const mu = surf.grip * (w.front ? T.gripFront : T.gripRear) * loadFactor(fz, nominal, T.loadSensitivity);
+      const mu = surf.grip * (w.front ? T.gripFront : T.gripRear * (1 - O.rearGripLoss * this.overSteer)) * loadFactor(fz, nominal, T.loadSensitivity);
       const fmax = mu * fz;
 
       // wheel heading (steered), flattened onto the ground
@@ -296,9 +313,23 @@ export class Vehicle {
       body.applyImpulseAtPoint({ x: _p.x, y: _p.y, z: _p.z }, { x: _w.x, y: _w.y, z: _w.z }, true);
     }
 
-    // ---------------------------------------------------------------- stability assist (gently resists spins)
+    // ---------------------------------------------------------------- over-the-limit drift turn (arcade)
+    // Past the grip limit the path still bends toward the steering side, paid for with speed (scrub drag).
     const grounded = this.wheels.filter(w => w.contact).length >= 3;
-    const stab = H.assists.stability + (H.assists.stabilityHighSpeed - H.assists.stability) * hs;
+    if (grounded && this.overSteer > 0.01 && this.forwardSpeed > O.minSpeed) {
+      _v.copy(_lin).addScaledVector(_up, -_lin.dot(_up));
+      const hv = _v.length();
+      if (hv > 1) {
+        _v.divideScalar(hv);
+        _r.crossVectors(_v, _up);
+        const f = O.extraTurn * this.overSigned * H.mass * G * dt;
+        _p.copy(_r).multiplyScalar(f).addScaledVector(_v, -Math.abs(f) * O.scrub);
+        body.applyImpulse({ x: _p.x, y: _p.y, z: _p.z }, true);
+      }
+    }
+
+    // ---------------------------------------------------------------- stability assist (gently resists spins)
+    const stab = (H.assists.stability + (H.assists.stabilityHighSpeed - H.assists.stability) * hs) * (1 - O.stabilityCut * this.overSteer);
     if (grounded && this.forwardSpeed > 5 && stab > 0) {
       const yaw = _ang.dot(_up);
       const expected = -this.forwardSpeed * Math.tan(this.steerAngle) / (H.frontAxle + H.rearAxle);

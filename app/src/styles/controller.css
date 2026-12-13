@@ -62,9 +62,18 @@ button.motion { width: 100%; margin-top: 10px; min-height: 56px; background: #f2
 .banner.warn { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); text-align: center; border-radius: 14px; width: calc(100% - 20px); }
 
 /* settings sheet */
-#sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 10; overflow-y: auto; padding: 12px; }
+#sheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; z-index: 10; overflow-y: auto; padding: 10px; }
+#sheet .sheetCard { margin: auto; }   /* centred when it fits, scrollable (top reachable) when it doesn't */
 .sheetCard { width: min(520px, 100%); background: #121c26; border-radius: 18px; padding: 16px 20px; display: grid; gap: 10px; }
 .sheetCard h2 { margin: 0; font-size: 20px; }
+.sheetCard .cols { display: grid; gap: 14px 26px; }
+.sheetCard .col { display: grid; gap: 10px; align-content: start; }
+.sheetCard .hint { margin: -6px 0 0; font-size: 12.5px; line-height: 1.35; color: #8fa3b5; }
+@media (max-height: 440px) {
+  .sheetCard, .sheetCard .col { gap: 6px; } .sheetCard { padding: 12px 18px; }
+  .sheetCard label input[type=range] { height: 24px; } .sheetCard .hint { margin-top: -4px; }
+}
+@media (min-width: 640px) { #sheet .sheetCard { width: min(860px, 100%); } .sheetCard .cols { grid-template-columns: 1fr 1fr; } }
 .sheetCard label { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 15px; }
 .sheetCard label input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: #8ec5ff; height: 28px; }
 .sheetCard .chk { display: flex; gap: 10px; align-items: center; }
