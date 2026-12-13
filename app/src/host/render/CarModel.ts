@@ -9,7 +9,7 @@ import { HANDLING } from '../../config/handling';
 import type { Vehicle } from '../physics/Vehicle';
 import type { Assets } from '../assets/Assets';
 import { Deformer } from './Deformer';
-import { buildRearKit } from './RearKit';
+import { buildCarKit } from './CarKit';
 
 const WHEEL_NODES = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR']; // same order as Vehicle.wheels
 const MODEL_COM_Z = 1.486 - HANDLING.frontAxle;   // model space: front axle at z = 1.486, front is +Z
@@ -55,7 +55,7 @@ export class CarModel {
     this.group.updateMatrixWorld(true);
 
     this.setupMaterials();
-    const kit = buildRearKit();
+    const kit = buildCarKit(this.paint[0]);
     this.model.add(kit.group);
     this.rearLights = kit.lights;
     this.model.updateMatrixWorld(true);
