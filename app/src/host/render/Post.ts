@@ -239,7 +239,14 @@ export class Post {
       this.aoRT = new THREE.WebGLRenderTarget(aw, ah, o); this.aoRT2 = new THREE.WebGLRenderTarget(aw, ah, o);
     } else { this.aoRT.setSize(aw, ah); this.aoRT2.setSize(aw, ah); }
     if (this.preset.bloom) {
-      if (!this.bloom) this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), GRADE.bloomStrength, GRADE.bloomRadius, GRADE.bloomThreshold);
+      if (!this.bloom) {
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), GRADE.bloomStrength, GRADE.bloomRadius, GRADE.bloomThreshold);
+        // Cap what can bloom: a sun glint on the clear coat is thousands of times brighter than the scene and,
+        // being one or two pixels wide, popped on and off from frame to frame as a big flashing glow.
+        const hp = this.bloom.materialHighPassFilter;
+        hp.fragmentShader = hp.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(' + GRADE.bloomClamp.toFixed(2) + '));\n}');
+        hp.needsUpdate = true;
+      }
       this.bloom.setSize(w, h);
     }
   }

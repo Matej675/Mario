@@ -12,8 +12,9 @@ export class Assets {
   private progress = new Map<string, number>();
   onProgress?: (fraction: number) => void;
 
-  constructor(renderer: THREE.WebGLRenderer) {
-    this.ktx2 = new KTX2Loader().setTranscoderPath('libs/basis/').detectSupport(renderer);
+  /** @param base prefix for every asset path (the car preview page lives one folder down) */
+  constructor(renderer: THREE.WebGLRenderer, readonly base = '') {
+    this.ktx2 = new KTX2Loader().setTranscoderPath(base + 'libs/basis/').detectSupport(renderer);
     this.gltf = new GLTFLoader().setKTX2Loader(this.ktx2).setMeshoptDecoder(MeshoptDecoder);
   }
 
@@ -25,7 +26,7 @@ export class Assets {
 
   model(url: string): Promise<GLTF> {
     this.track(url, 0);
-    return this.gltf.loadAsync(url, e => e.total && this.track(url, e.loaded / e.total)).then(g => { this.track(url, 1); return g; });
+    return this.gltf.loadAsync(this.base + url, e => e.total && this.track(url, e.loaded / e.total)).then(g => { this.track(url, 1); return g; });
   }
 
   /** KTX2 texture, repeat-wrapped, cached. `color` = sRGB data. */
@@ -33,7 +34,7 @@ export class Assets {
     let p = this.texCache.get(url);
     if (!p) {
       this.track(url, 0);
-      p = this.ktx2.loadAsync(url).then(t => {
+      p = this.ktx2.loadAsync(this.base + url).then(t => {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         t.anisotropy = anisotropy;
@@ -47,13 +48,13 @@ export class Assets {
 
   image(url: string, color = true): Promise<THREE.Texture> {
     this.track(url, 0);
-    return new THREE.TextureLoader().loadAsync(url).then(t => { t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; this.track(url, 1); return t; });
+    return new THREE.TextureLoader().loadAsync(this.base + url).then(t => { t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; this.track(url, 1); return t; });
   }
 
   hdr(url: string): Promise<THREE.DataTexture> {
     this.track(url, 0);
-    return new HDRLoader().loadAsync(url).then(t => { this.track(url, 1); return t; });
+    return new HDRLoader().loadAsync(this.base + url).then(t => { this.track(url, 1); return t; });
   }
 
-  async json<T>(url: string): Promise<T> { return (await fetch(url)).json() as Promise<T>; }
+  async json<T>(url: string): Promise<T> { return (await fetch(this.base + url)).json() as Promise<T>; }
 }

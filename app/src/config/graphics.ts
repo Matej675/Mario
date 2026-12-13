@@ -37,13 +37,15 @@ export const GRADE = {
   bloomStrength: 0.32,
   bloomRadius: 0.55,
   bloomThreshold: 1.6,
+  /** Brightest value that can feed the bloom (stops specular glints from flashing). */
+  bloomClamp: 4,
   ssaoIntensity: 1.25,
   ssaoRadius: 0.9,          // metres
   /** Motion blur: fraction of a frame the "shutter" is open (0.5 = 180° shutter). */
   shutter: 0.55,
   /** Things closer than this (m) are never blurred (keeps the car sharp in the chase view). */
   motionBlurNear: 7,
-  flareIntensity: 0.55,
+  flareIntensity: 0.35,
 };
 
 export const ENVIRONMENT = {

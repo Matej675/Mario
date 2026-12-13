@@ -9,22 +9,10 @@ import { HANDLING } from '../../config/handling';
 import type { Vehicle } from '../physics/Vehicle';
 import type { Assets } from '../assets/Assets';
 import { Deformer } from './Deformer';
+import { buildRearKit } from './RearKit';
 
 const WHEEL_NODES = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR']; // same order as Vehicle.wheels
 const MODEL_COM_Z = 1.486 - HANDLING.frontAxle;   // model space: front axle at z = 1.486, front is +Z
-
-/** Fine random normals: metallic flakes under the clear coat. */
-function flakeTexture(): THREE.DataTexture {
-  const n = 256, d = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    const x = (Math.random() * 2 - 1) * 0.6, y = (Math.random() * 2 - 1) * 0.6, z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
-    d[i * 4] = (x * 0.5 + 0.5) * 255; d[i * 4 + 1] = (y * 0.5 + 0.5) * 255; d[i * 4 + 2] = z * 255; d[i * 4 + 3] = 255;
-  }
-  const t = new THREE.DataTexture(d, n, n);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 30); t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return t;
-}
 
 export interface SoftBodyState { roll: number; pitch: number; rollV: number; pitchV: number; jolt: THREE.Vector3; joltV: THREE.Vector3; }
 
@@ -36,14 +24,24 @@ export class CarModel {
   private wheels: { pivot: THREE.Group; spinner: THREE.Group }[] = [];
   private brakeMat?: THREE.MeshStandardMaterial;
   private headMat?: THREE.MeshStandardMaterial;
+  private rearLights?: THREE.MeshStandardMaterial;
+  private converted = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   readonly paint: THREE.MeshPhysicalMaterial[] = [];
   private soft: SoftBodyState = { roll: 0, pitch: 0, rollV: 0, pitchV: 0, jolt: new THREE.Vector3(), joltV: new THREE.Vector3() };
   private prevVel = new THREE.Vector3();
   private accel = new THREE.Vector3();
   private qInv = new THREE.Quaternion();
+  // steering wheel: the column node, its rest rotation and the column axis in its parent's space
+  private wheelNode?: THREE.Object3D;
+  private wheelRest = new THREE.Quaternion();
+  private wheelAxis = new THREE.Vector3();
+  private wheelTurn = 0;
+  private readonly _q = new THREE.Quaternion();
+  /** Steering input -1..1 shown on the cockpit wheel (set by the game; falls back to the front-wheel angle). */
+  steerInput: number | null = null;
 
-  static async load(assets: Assets): Promise<CarModel> {
-    const gltf = await assets.model('models/car.glb');
+  static async load(assets: Assets, url = 'models/car.glb'): Promise<CarModel> {
+    const gltf = await assets.model(url);
     return new CarModel(gltf.scene);
   }
 
@@ -57,6 +55,10 @@ export class CarModel {
     this.group.updateMatrixWorld(true);
 
     this.setupMaterials();
+    const kit = buildRearKit();
+    this.model.add(kit.group);
+    this.rearLights = kit.lights;
+    this.model.updateMatrixWorld(true);
 
     // detach the wheels: each goes under a steering pivot + spinner placed by the suspension
     const groupInv = this.group.matrixWorld.clone().invert();
@@ -75,17 +77,32 @@ export class CarModel {
       this.wheels.push({ pivot, spinner });
     }
     this.group.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.setupSteeringWheel();
     this.deformer = new Deformer(this.model, m => /^Body(?!Underside)|^License/.test(m.name) || /^Body/.test(m.parent?.name ?? ''));
   }
 
   private setupMaterials(): void {
-    const flakes = flakeTexture();
     const done = new Set<THREE.Material>();
     this.model.traverse(o => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      mats.forEach((m, i) => {
+      mats.forEach((m0, i) => {
+        let m = m0;
+        // Only the main paint keeps the (costlier) physical shader; everything else becomes standard.
+        if ((m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !/^Paint 1/.test(m.name) && m.name !== 'Glass') {
+          const cached = this.converted.get(m);
+          if (cached) m = cached;
+          else {
+            const p = m as THREE.MeshPhysicalMaterial;
+            const st = new THREE.MeshStandardMaterial({ name: p.name, color: p.color, map: p.map, normalMap: p.normalMap, normalScale: p.normalScale,
+              roughness: p.roughness, roughnessMap: p.roughnessMap, metalness: p.metalness, metalnessMap: p.metalnessMap, aoMap: p.aoMap,
+              emissive: p.emissive, emissiveMap: p.emissiveMap, emissiveIntensity: p.emissiveIntensity, side: p.side,
+              transparent: p.transparent, opacity: p.opacity, alphaTest: p.alphaTest });
+            this.converted.set(m, st); m = st;
+          }
+          if (Array.isArray(mesh.material)) mesh.material[i] = m; else mesh.material = m;
+        }
         if (done.has(m)) return; done.add(m);
         const name = m.name;
         // the source's emissive logo texture was stripped; its factor must go too or the part glows white
@@ -93,22 +110,24 @@ export class CarModel {
         if (sm.emissive && !sm.emissiveMap) sm.emissive.set(0x000000);
         if (/^Paint 1/.test(name)) {
           const p = m as THREE.MeshPhysicalMaterial;
-          p.metalness = 0.55; p.roughness = 0.38; p.clearcoat = 1; p.clearcoatRoughness = 0.04;
-          p.normalMap = flakes; p.normalScale.set(0.12, 0.12); p.envMapIntensity = 1.2;
+          // calm clear coat: a mirror-sharp coat made the reflections flicker as the scenery streamed past
+          p.metalness = 0.35; p.roughness = 0.42; p.clearcoat = 0.7; p.clearcoatRoughness = 0.14;
+          p.normalMap = null; p.iridescence = 0; p.envMapIntensity = 0.85;
           this.paint.push(p);
         } else if (/^Paint 2/.test(name)) {
-          const p = m as THREE.MeshPhysicalMaterial;
+          const p = m as THREE.MeshStandardMaterial;
           // gloss black accents: keep them reading black from above (a mirror-like black just shows the sky)
-          p.color.setScalar(0.02); p.metalness = 0.3; p.roughness = 0.42; p.clearcoat = 0.6; p.clearcoatRoughness = 0.12;
-          p.iridescence = 0; p.envMapIntensity = 0.7;
+          p.color.setScalar(0.02); p.metalness = 0.3; p.roughness = 0.4; p.envMapIntensity = 0.7;
         } else if (name === 'Glass') {
           // transmission needs an extra scene pass; a tinted, reflective transparent surface reads the same in motion
-          const g = new THREE.MeshPhysicalMaterial({ name, color: '#0c1116', metalness: 0, roughness: 0.05, transparent: true, opacity: 0.6,
-            envMapIntensity: 0.9, specularIntensity: 1, ior: 1.5, depthWrite: false });
+          const g = new THREE.MeshStandardMaterial({ name, color: '#0c1116', metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.62,
+            envMapIntensity: 0.75, depthWrite: false });
           if (Array.isArray(mesh.material)) mesh.material[i] = g; else mesh.material = g;
           mesh.renderOrder = 2;
         } else if (name === 'Mechanical') {
           const k = m as THREE.MeshStandardMaterial; k.metalnessMap = null; k.roughnessMap = null; k.metalness = 0.6; k.roughness = 0.65; k.needsUpdate = true;
+        } else if (name === 'Mirror') {
+          const k = m as THREE.MeshStandardMaterial; k.roughness = 0.12; k.envMapIntensity = 0.8;
         } else if (name === 'Rim2') {
           const r = m as THREE.MeshStandardMaterial; r.color.setScalar(0.42); r.metalness = 1; r.roughness = 0.22;   // graphite alloy
         } else if (/^Tire/.test(name)) {
@@ -126,6 +145,34 @@ export class CarModel {
     });
   }
 
+  /** The wheel, its spokes and the emblem hang under one column node; it turns about the column axis. */
+  private setupSteeringWheel(): void {
+    const node = this.model.getObjectByName('InteriorSteeringCylinder');
+    if (!node || !node.parent) return;
+    this.wheelNode = node;
+    this.wheelRest.copy(node.quaternion);
+    // column axis measured from the wheel rim (model space, pointing from the driver to the dash)
+    const axisModel = new THREE.Vector3(-0.009, -0.339, 0.941).normalize();
+    this.model.updateMatrixWorld(true);
+    const qModel = this.model.getWorldQuaternion(new THREE.Quaternion());
+    const qParent = node.parent.getWorldQuaternion(new THREE.Quaternion());
+    // model space -> parent space
+    this.wheelAxis.copy(axisModel).applyQuaternion(qModel).applyQuaternion(qParent.invert()).normalize();
+  }
+
+  /** Driver's eye in model space (central seat, behind the wheel). */
+  static readonly EYE = new THREE.Vector3(0, 0.93, 0.56);
+  private readonly _eye = new THREE.Vector3();
+  /** First-person camera: at the driver's eye, moving with the shell (soft body included). */
+  placeCockpitCamera(cam: THREE.PerspectiveCamera, pitchDeg = -7): void {
+    this.model.updateWorldMatrix(true, false);
+    this._eye.copy(CarModel.EYE).applyMatrix4(this.model.matrixWorld);
+    cam.position.copy(this._eye);
+    this.body.getWorldQuaternion(cam.quaternion);
+    cam.quaternion.multiply(this._q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitchDeg * Math.PI / 180));
+    cam.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+  }
+
   /** Paint colour (base layer under the clear coat). */
   setPaint(color: THREE.ColorRepresentation): void { for (const p of this.paint) p.color.set(color); }
 
@@ -138,8 +185,17 @@ export class CarModel {
       pivot.rotation.set(0, -w.steer, w.camber ?? 0);
       spinner.rotation.x = -w.spin;
     });
-    if (this.brakeMat) this.brakeMat.emissiveIntensity = v.brake > 0.05 ? 7 + v.brake * 5 : 0.7;
+    const braking = v.brake > 0.05;
+    if (this.brakeMat) this.brakeMat.emissiveIntensity = braking ? 7 + v.brake * 5 : 0.7;
+    if (this.rearLights) this.rearLights.emissiveIntensity = braking ? 9 + v.brake * 5 : 2.2;
     if (this.headMat) this.headMat.emissiveIntensity = 1.2;
+    if (this.wheelNode) {
+      // ±135° at full input, eased a little so it doesn't twitch with every tremor of the phone
+      const lock = THREE.MathUtils.degToRad(HANDLING.steering.maxAngleLowSpeed);
+      const target = (this.steerInput ?? THREE.MathUtils.clamp(v.steerAngle / lock, -1, 1)) * THREE.MathUtils.degToRad(135);
+      this.wheelTurn += (target - this.wheelTurn) * Math.min(1, dt * 18);
+      this.wheelNode.quaternion.copy(this._q.setFromAxisAngle(this.wheelAxis, this.wheelTurn)).multiply(this.wheelRest);
+    }
     this.softBody(v, dt);
   }
 

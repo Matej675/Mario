@@ -4,7 +4,7 @@
 // - KTX2 textures (UASTC normals, ETC1S the rest) and meshopt geometry compression
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { weld, simplify, dedup, prune, textureCompress, meshopt, getBounds } from '@gltf-transform/functions';
+import { weld, simplifyPrimitive, dedup, prune, textureCompress, meshopt, getBounds } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import { ktx2 } from 'ktx2-encoder/gltf-transform';
 import sharp from 'sharp';
@@ -32,19 +32,20 @@ sideN.setImage(fs.readFileSync(TEX + 't11_clean.png'));
 const tri = () => root.listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((a, p) => a + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
 console.log('tris before', tri());
 await doc.transform(weld());
-const heavy = /Wipers|Rim|BrakePad|SeatsFrame|InteriorCage|InteriorMid|Interior.*Door|HoodInterior/;
+// Only hidden or very dense parts are simplified; the body shell, lights and cockpit keep full detail
+// (the car is seen from behind all race long, and from the driver's seat in the cockpit camera).
+const heavy = [[/Wipers|BrakePad|SeatsFrame|InteriorCage|InteriorPillar|HoodInterior|InteriorRear|Interior.*Door|Axles|Engine/, 0.35],
+               [/Rim/, 0.55]];
 for (const n of root.listNodes()) {
   const mesh = n.getMesh(); if (!mesh) continue;
   const name = n.getName() + ' ' + mesh.getName();
-  if (!heavy.test(name)) continue;
-  mesh.setExtras({ ...mesh.getExtras(), simplify: true });
+  const rule = heavy.find(([re]) => re.test(name)); if (!rule) continue;
+  for (const prim of mesh.listPrimitives()) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: rule[1], error: 0.0008, lockBorder: true });
 }
-// simplify() works per-document: run it on a temporary copy restricted to flagged meshes by moving others' ratio to 1
-await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.0012, lockBorder: true }));
 console.log('tris after', tri());
 
 // --- textures
-await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, resize: [1024, 1024], targetFormat: 'png' }));
+await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, resize: [2048, 2048], targetFormat: 'png' }));
 const imageDecoder = async buf => { const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8Array(data), width: info.width, height: info.height }; };
 await doc.transform(ktx2({ isUASTC: true, isNormalMap: true, needSupercompression: true, generateMipmap: true, slots: /normal/i, imageDecoder }));
 await doc.transform(ktx2({ isUASTC: false, qualityLevel: 200, compressionLevel: 2, generateMipmap: true, isPerceptual: true, isSetKTX2SRGBTransferFunc: true, slots: /baseColor|emissive/i, imageDecoder }));
